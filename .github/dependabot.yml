@@ -3,9 +3,9 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: daily
-      time: "04:00"
-      timezone: UTC
+      interval: cron
+      cronjob: "16 7 * * *"
+      timezone: Etc/UTC
     groups:
       compatible-updates:
         applies-to: version-updates
