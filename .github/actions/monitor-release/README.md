@@ -5,7 +5,7 @@ Runs independently of the monitored repository's publisher. The central
 `.github/release-health.json` hourly and after monitoring changes land.
 The scheduler runs separate bounded slices: dotenvage and 18 Rust repositories
 in `.github/release-health.json`, and seven Cargo tooling repositories in
-`.github/release-health-cargo.json`. All six advertised archives are checked
+`.github/release-health-cargo.json`. All five advertised archives are checked
 for each of the four Cargo executables. Each job retains the 20-repository cap. Enrollment is monitoring coverage, not release-policy
 certification; detected failures remain visible until verified recovery.
 
