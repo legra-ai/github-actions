@@ -1,10 +1,14 @@
 """Draft lookup must preserve identity and distinguish absence from API failure."""
+import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
+import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,3 +57,48 @@ class BinaryReleaseLookupTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class BinaryArchiveTargetSetTests(unittest.TestCase):
+    """Regression: the upload count drifted from the build matrix (6 vs 5)."""
+
+    def matrix_targets(self):
+        workflow = (ROOT / '.github/workflows/cargo-maintenance.yml').read_text()
+        job = workflow.split('\n  binary:\n', 1)[1].split('\n  version:\n', 1)[0]
+        return tuple(sorted(re.findall(r'target: ([a-z0-9_-]+)', job)))
+
+    def test_expected_targets_match_the_binary_build_matrix(self):
+        self.assertEqual(tuple(sorted(binary.BINARY_TARGETS)), self.matrix_targets())
+
+    def archives(self, directory, targets):
+        info = {'crate': 'cargo-example', 'version': '1.0.0', 'revision': 'a' * 40}
+        output = Path(directory) / 'binary-artifacts'
+        output.mkdir()
+        for target in targets:
+            binary_name = 'cargo-example' + ('.exe' if 'windows' in target else '')
+            with zipfile.ZipFile(output / f'cargo-example-{target}.zip', 'w') as archive:
+                archive.writestr(binary_name, b'bin')
+                archive.writestr('release.json', json.dumps({**info, 'target': target, 'sha256': hashlib.sha256(b'bin').hexdigest()}))
+        return {**info, 'target': 'x86_64-unknown-linux-gnu'}
+
+    def upload(self, targets):
+        with tempfile.TemporaryDirectory() as directory:
+            info = self.archives(directory, targets)
+            cwd = os.getcwd()
+            os.chdir(directory)
+            try:
+                with patch.object(binary, 'release', return_value={'draft': True, 'assets': []}), \
+                        patch.object(binary.subprocess, 'run') as run:
+                    binary.upload(info)
+                return run.call_count
+            finally:
+                os.chdir(cwd)
+
+    def test_upload_accepts_exactly_the_build_matrix_archives(self):
+        self.assertEqual(self.upload(self.matrix_targets()), len(self.matrix_targets()))
+
+    def test_upload_rejects_a_missing_or_foreign_target(self):
+        targets = self.matrix_targets()
+        for wrong in (targets[1:], (*targets[1:], 'x86_64-apple-darwin')):
+            with self.subTest(targets=wrong), self.assertRaises(ValueError):
+                self.upload(wrong)

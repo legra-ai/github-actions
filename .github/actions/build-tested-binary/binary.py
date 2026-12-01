@@ -11,6 +11,17 @@ from urllib.request import urlopen
 import zipfile
 
 
+# Must equal the `binary` job matrix in cargo-maintenance.yml (enforced by
+# tests/test_binary_release_lookup.py).
+BINARY_TARGETS = frozenset({
+    'x86_64-unknown-linux-gnu',
+    'aarch64-unknown-linux-gnu',
+    'aarch64-apple-darwin',
+    'x86_64-pc-windows-msvc',
+    'aarch64-pc-windows-msvc',
+})
+
+
 def identity():
     crate, version, revision, target = (os.environ[key] for key in
         ['RELEASE_CRATE', 'RELEASE_VERSION', 'RELEASE_REVISION', 'RELEASE_TARGET'])
@@ -113,8 +124,9 @@ def upload(info):
     if not existing or not existing['draft']:
         raise ValueError('Binary upload requires the pending draft release')
     paths = sorted(Path('binary-artifacts').glob('*.zip'))
-    if len(paths) != 6:
-        raise ValueError('Expected exactly six platform binary archives')
+    expected = sorted(archive_name({**info, 'target': target}) for target in BINARY_TARGETS)
+    if [path.name for path in paths] != expected:
+        raise ValueError(f'Expected binary archives {expected}, found {[path.name for path in paths]}')
     for path in paths:
         with zipfile.ZipFile(path) as archive:
             artifact_info = json.loads(archive.read('release.json'))
