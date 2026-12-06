@@ -1,0 +1,126 @@
+{
+  "legra-ai/tokenizer-core": {
+    "settings": {
+      "allow_squash_merge": true,
+      "allow_merge_commit": false,
+      "allow_rebase_merge": false,
+      "allow_auto_merge": true,
+      "delete_branch_on_merge": true,
+      "squash_merge_commit_title": "PR_TITLE",
+      "squash_merge_commit_message": "PR_BODY"
+    },
+    "rulesets": [
+      {
+        "name": "main-checks",
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": {
+          "ref_name": {
+            "exclude": [],
+            "include": [
+              "~DEFAULT_BRANCH"
+            ]
+          }
+        },
+        "bypass_actors": [],
+        "rules": [
+          {
+            "type": "required_status_checks",
+            "parameters": {
+              "strict_required_status_checks_policy": true,
+              "do_not_enforce_on_create": false,
+              "required_status_checks": [
+                {
+                  "context": "Clippy",
+                  "integration_id": 15368
+                },
+                {
+                  "context": "Conventional Commit",
+                  "integration_id": 15368
+                },
+                {
+                  "context": "Dependency validation",
+                  "integration_id": 15368
+                },
+                {
+                  "context": "Documentation",
+                  "integration_id": 15368
+                },
+                {
+                  "context": "Format",
+                  "integration_id": 15368
+                },
+                {
+                  "context": "Test and doctest",
+                  "integration_id": 15368
+                },
+                {
+                  "context": "Windows",
+                  "integration_id": 15368
+                }
+              ]
+            }
+          },
+          {
+            "type": "required_linear_history"
+          },
+          {
+            "type": "non_fast_forward"
+          },
+          {
+            "type": "deletion"
+          },
+          {
+            "type": "required_signatures"
+          }
+        ]
+      },
+      {
+        "name": "main-review",
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": {
+          "ref_name": {
+            "exclude": [],
+            "include": [
+              "~DEFAULT_BRANCH"
+            ]
+          }
+        },
+        "bypass_actors": [
+          {
+            "actor_id": 5,
+            "actor_type": "RepositoryRole",
+            "bypass_mode": "pull_request"
+          },
+          {
+            "actor_id": 5369189,
+            "actor_type": "Integration",
+            "bypass_mode": "pull_request"
+          }
+        ],
+        "rules": [
+          {
+            "type": "pull_request",
+            "parameters": {
+              "required_approving_review_count": 1,
+              "dismiss_stale_reviews_on_push": true,
+              "required_reviewers": [],
+              "require_code_owner_review": false,
+              "dismissal_restriction": {
+                "enabled": false,
+                "allowed_actors": []
+              },
+              "require_last_push_approval": false,
+              "required_review_thread_resolution": true,
+              "require_extra_approval_for_unattributed_changes": true,
+              "allowed_merge_methods": [
+                "squash"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
