@@ -53,7 +53,8 @@ class SelfMaintenanceTests(unittest.TestCase):
 
     def test_dependency_updates_and_title_enforcement_are_daily_and_trusted(self):
         config = (ROOT / '.github/dependabot.yml').read_text()
-        self.assertIn('interval: daily', config)
+        self.assertIn('interval: cron', config)
+        self.assertIn('cronjob: "16 7 * * *"', config)
         self.assertIn('security-updates:', config)
         self.assertIn('prefix: "ci(deps)"', config)
         self.assertNotIn('include: "scope"', config)
