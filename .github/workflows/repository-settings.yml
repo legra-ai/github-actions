@@ -1,0 +1,72 @@
+name: Repository settings
+on:
+  schedule:
+    - cron: '37 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repository-settings
+  cancel-in-progress: false
+
+jobs:
+  policy:
+    if: github.ref == 'refs/heads/main' && vars.REPOSITORY_SETTINGS_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      repositories: ${{ steps.policy.outputs.repositories }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: policy
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          policy = json.loads(Path(".github/repository-settings.json").read_text())
+          repositories = []
+          for key in policy:
+              owner, name = key.split("/")
+              repositories.append({"owner": owner, "name": name})
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("repositories=" + json.dumps(repositories), file=output)
+          PY
+
+  reconcile:
+    needs: policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: repository-settings
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        repository: ${{ fromJSON(needs.policy.outputs.repositories) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        id: app
+        with:
+          app-id: ${{ vars.REPOSITORY_SETTINGS_APP_ID }}
+          private-key: ${{ secrets.REPOSITORY_SETTINGS_APP_KEY }}
+          owner: ${{ matrix.repository.owner }}
+          repositories: ${{ matrix.repository.name }}
+          permission-administration: write
+      - name: Reconcile declared settings
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TARGET: ${{ matrix.repository.owner }}/${{ matrix.repository.name }}
+          APPLY: ${{ vars.REPOSITORY_SETTINGS_APPLY }}
+        run: |
+          if [ "$APPLY" = true ]; then
+            python3 .github/scripts/repository_settings.py .github/repository-settings.json "$TARGET" --apply
+          else
+            python3 .github/scripts/repository_settings.py .github/repository-settings.json "$TARGET"
+          fi

@@ -131,3 +131,26 @@ validation job, and pass `results: ${{ toJSON(needs) }}`. It accepts successful
 jobs and intentionally skipped jobs only, requires at least one success, and
 fails on cancelled, failed, unknown or malformed results. It does not replace
 the underlying tests, linting or other validation jobs. It requires no token.
+
+## Repository settings
+
+[Repository settings policy](.github/repository-settings.json) declares managed
+merge options and named rulesets. Tokenizer-core is the pilot. Its review rule
+allows the repository admin and the dependency-merger App to bypass review
+through a PR. Its separate checks rule has no bypass actors. The existing
+tested-Dependabot workflow continues to use the dependency-merger App.
+
+Install a dedicated GitHub App with repository Administration write on each
+enrolled repository. In this repository, restrict the `repository-settings`
+environment to the default branch. Set its `REPOSITORY_SETTINGS_APP_ID`
+variable and `REPOSITORY_SETTINGS_APP_KEY` secret. Set the repository variable
+`REPOSITORY_SETTINGS_ENABLED=true` to enable daily scans and manual runs.
+Verify the plan, then set the environment variable
+`REPOSITORY_SETTINGS_APPLY=true` to enable writes.
+
+The job scopes each installation token to one repository. It compares and
+updates the declared merge options and named rulesets, then reads them back.
+Before adding a repository, review its effective organization rules and classic
+branch protection. Retire superseded protections only after verifying that
+their replacements are active. Existing workflows still define which checks
+run and which Dependabot updates are eligible.
