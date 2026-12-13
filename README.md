@@ -56,7 +56,11 @@ See [LICENSE](LICENSE) for details.
 
 ### Tested Cargo maintenance
 
-Use `.github/workflows/cargo-maintenance.yml` for a single public Cargo package.
+Use `.github/workflows/cargo-maintenance.yml` for a Cargo repository whose root
+package is `crate-name`. Every workspace member that publishes to crates.io is
+packaged, tested from its archive, and published at the one shared version, in
+intra-workspace dependency order (see `publish-tested-crate`); members with
+`publish = false` are skipped.
 Pin the reusable workflow reference to a reviewed 40-character shared-actions
 commit. The workflow checks out its own policy at `job.workflow_sha`, so a
 Dependabot workflow update cannot leave a second policy pin behind. Set `crate-name` and `kind`
@@ -64,8 +68,8 @@ Dependabot workflow update cannot leave a second policy pin behind. Set `crate-n
 require no secrets. Only main mints the repository-scoped release writer.
 
 Callers provide `rust-toolchain.toml`, `rustfmt-toolchain`, `scripts/fmt.sh`, a
-tracked lockfile, and integration tests included in the crate alongside both
-license files. Daily scheduled recovery and the shared trusted title / tested
+tracked lockfile, and integration tests included in every published crate alongside
+both license files. Daily scheduled recovery and the shared trusted title / tested
 Dependabot merge workflows belong in the caller. Remove old version/tag/manual
 publishers when adopting this workflow.
 

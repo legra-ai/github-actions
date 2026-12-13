@@ -1,9 +1,12 @@
 name: Publish tested crate
-description: Publish the validated revision and verify source identity on a repeated attempt
+description: Publish the validated revision's crates in dependency order and verify source identity on a repeated attempt
 inputs:
   crate:
-    required: true
-    description: Cargo package name
+    required: false
+    default: ''
+    description: >-
+      Publish only this Cargo package. Empty publishes every crates.io-publishable workspace
+      member, dependencies first.
   version:
     required: true
     description: Validated version

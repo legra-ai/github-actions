@@ -389,11 +389,10 @@ jobs:
         shell: bash
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
-          RELEASE_CRATE: ${{ inputs.crate-name }}
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           RELEASE_REVISION: ${{ needs.prepare.outputs.revision }}
         run: python3 "$POLICY_ROOT/.github/actions/publish-tested-crate/publish.py"
-      - name: Test the actual public crate
+      - name: Test the actual public crates
         shell: bash
         env:
           PACKAGE_PUBLISHED: 'true'
