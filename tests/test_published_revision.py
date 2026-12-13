@@ -4,6 +4,7 @@ import os
 import pathlib
 import sys
 import unittest
+import unittest.mock
 from unittest.mock import patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).parents[1] / '.github/actions/monitor-release'))
@@ -22,41 +23,53 @@ class RootPackage:
         return name
 
 
+class Crate:
+    name = 'example'
+    version = '1.2.3'
+
+
 class PublishedRevisionTests(unittest.TestCase):
+    def publication(self):
+        publication = publish.CratePublication(Crate(), '1.2.3', 'a' * 40)
+        publication.index = unittest.mock.MagicMock()
+        return publication
+
     def test_successful_cargo_upload_still_requires_public_archive_verification(self):
-        with patch.dict(os.environ, RELEASE_CRATE='example', RELEASE_VERSION='1.2.3',
-                        RELEASE_REVISION='a' * 40), \
-                patch.object(publish.subprocess, 'check_output', return_value='a' * 40), \
-                patch.object(publish.subprocess, 'run') as cargo, \
+        with patch.object(publish.subprocess, 'run') as cargo, \
                 patch.object(publish, 'Verifier') as verifier, \
                 patch.object(publish, 'assert_clean_package') as clean, \
                 patch.object(publish, 'await_publication') as verify:
             verifier.return_value.check.side_effect = [NotPublished('missing'), None]
-            publish.main()
+            publication = self.publication()
+            self.assertTrue(publication.publish())
         cargo.assert_called_once()
         clean.assert_called_once_with('example')
-        verify.assert_called_once_with(verifier.return_value.check, 300)
+        verify.assert_called_once_with(publication.visible, 300)
 
     def test_existing_mismatched_archive_is_never_republished(self):
-        with patch.dict(os.environ, RELEASE_CRATE='example', RELEASE_VERSION='1.2.3',
-                        RELEASE_REVISION='a' * 40), \
-                patch.object(publish.subprocess, 'check_output', return_value='a' * 40), \
-                patch.object(publish.subprocess, 'run') as cargo, \
+        with patch.object(publish.subprocess, 'run') as cargo, \
                 patch.object(publish, 'Verifier') as verifier:
             verifier.return_value.check.side_effect = ValueError('source differs')
             with self.assertRaisesRegex(ValueError, 'source differs'):
-                publish.main()
+                self.publication().publish()
         cargo.assert_not_called()
 
     def test_existing_verified_archive_requires_no_upload(self):
-        with patch.dict(os.environ, RELEASE_CRATE='example', RELEASE_VERSION='1.2.3',
-                        RELEASE_REVISION='a' * 40), \
-                patch.object(publish.subprocess, 'check_output', return_value='a' * 40), \
-                patch.object(publish.subprocess, 'run') as cargo, \
+        with patch.object(publish.subprocess, 'run') as cargo, \
                 patch.object(publish, 'Verifier') as verifier:
-            publish.main()
-        verifier.return_value.check.assert_called_once()
+            publication = self.publication()
+            self.assertFalse(publication.publish())
+        self.assertEqual(verifier.return_value.check.call_count, 2)
+        publication.index.check.assert_called_once()
         cargo.assert_not_called()
+
+    def test_checkout_differing_from_the_validated_revision_publishes_nothing(self):
+        with patch.dict(os.environ, RELEASE_VERSION='1.2.3', RELEASE_REVISION='a' * 40), \
+                patch.object(publish.subprocess, 'check_output', return_value='b' * 40), \
+                patch.object(publish, 'publish_workspace') as publication:
+            with self.assertRaisesRegex(ValueError, 'differs from validated revision'):
+                publish.main()
+        publication.assert_not_called()
 
 class PackageInputTests(unittest.TestCase):
     def test_same_head_with_modified_tracked_source_cannot_publish(self):

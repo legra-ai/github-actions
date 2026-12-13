@@ -1,4 +1,4 @@
-"""Publish only the tested checkout and require public source identity on every run."""
+"""Publish the tested checkout's crates in dependency order and require public source identity on every run."""
 
 import json
 import os
@@ -6,9 +6,18 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from urllib.error import HTTPError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
 
+sys.path.insert(0, str(Path(__file__).parent.parent))
 sys.path.insert(0, str(Path(__file__).parent.parent / 'verify-registry-publication'))
+from cargo_workspace import PublishableWorkspace
 from verification import API, NotPublished, Verifier, await_publication
+
+VISIBILITY_TIMEOUT = 300
+# bounded: one crate's sparse-index file, one JSON line per published version.
+INDEX_LIMIT = 16 * 1024 * 1024
 
 
 class PackageSources:
@@ -70,20 +79,92 @@ def assert_clean_package(crate):
             raise
 
 
+class IndexVisibility:
+    """The crates.io sparse index, which Cargo resolves the next crate's dependencies against."""
+
+    def __init__(self, name, version):
+        self.name = name
+        self.version = version
+
+    def url(self):
+        name = self.name.lower()
+        if len(name) <= 2:
+            prefix = str(len(name))
+        elif len(name) == 3:
+            prefix = f'3/{name[0]}'
+        else:
+            prefix = f'{name[:2]}/{name[2:4]}'
+        return f'https://index.crates.io/{prefix}/{quote(name)}'
+
+    def check(self):
+        request = Request(self.url(), headers={'User-Agent': 'legra-release-publication'})
+        try:
+            response = urlopen(request, timeout=30)
+        except HTTPError as error:
+            error.close()
+            if error.code == 404:
+                raise NotPublished(f'{self.name} is absent from the crates.io index') from None
+            raise RuntimeError(f'HTTP {error.code}: {request.full_url}') from None
+        size = 0
+        with response:
+            for line in response:
+                size += len(line)
+                if size > INDEX_LIMIT:
+                    raise ValueError(f'{self.name} index exceeds {INDEX_LIMIT} bytes')
+                if line.strip() and json.loads(line)['vers'] == self.version:
+                    return
+        raise NotPublished(f'{self.name} {self.version} is absent from the crates.io index')
+
+
+class CratePublication:
+    """Publish one crate unless its validated revision is already public, then await visibility."""
+
+    def __init__(self, crate, version, revision):
+        self.crate = crate
+        self.verifier = Verifier(API(''), 'crates', crate.name, version, revision, None)
+        self.index = IndexVisibility(crate.name, version)
+
+    def visible(self):
+        """The public archive carries the validated revision and the index lists the version."""
+        self.verifier.check()
+        self.index.check()
+
+    def publish(self):
+        """Return whether this run uploaded the crate; a foreign existing archive fails here."""
+        try:
+            self.verifier.check()
+            uploaded = False
+            print(f'{self.crate.name} {self.crate.version} is already public from the validated revision')
+        except NotPublished:
+            assert_clean_package(self.crate.name)
+            subprocess.run(['cargo', 'publish', '--locked', '--allow-dirty', '--package', self.crate.name],
+                           check=True)
+            uploaded = True
+        await_publication(self.visible, VISIBILITY_TIMEOUT)
+        return uploaded
+
+
+def publish_workspace(crates, version, revision):
+    """Publish in order; each crate is visible before the next resolves against the index."""
+    publications = [CratePublication(crate, version, revision) for crate in crates]
+    for publication in publications:
+        publication.publish()
+    for publication in publications:
+        publication.visible()
+        print(f'{publication.crate.name} {version} publicly verified from validated revision {revision}')
+
+
 def main():
-    crate, version, revision = (os.environ[key] for key in ['RELEASE_CRATE', 'RELEASE_VERSION', 'RELEASE_REVISION'])
-    if not re.fullmatch(r'[A-Za-z0-9_-]+', crate):
+    version, revision = (os.environ[key] for key in ['RELEASE_VERSION', 'RELEASE_REVISION'])
+    crate = os.environ.get('RELEASE_CRATE', '')
+    if crate and not re.fullmatch(r'[A-Za-z0-9_-]+', crate):
         raise ValueError('Invalid crate name')
     if subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip() != revision:
         raise ValueError('Publication checkout differs from validated revision')
-    verifier = Verifier(API(''), 'crates', crate, version, revision, None)
-    try:
-        verifier.check()
-    except NotPublished:
-        assert_clean_package(crate)
-        subprocess.run(['cargo', 'publish', '--locked', '--allow-dirty', '--package', crate], check=True)
-        await_publication(verifier.check, 300)
-    print(f'{crate} {version} publicly verified from validated revision {revision}')
+    workspace = PublishableWorkspace.load()
+    crates = workspace.select(crate)
+    workspace.require_version(crates, version)
+    publish_workspace(crates, version, revision)
 
 
 if __name__ == '__main__':
