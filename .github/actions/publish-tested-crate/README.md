@@ -2,12 +2,27 @@
 
 Call after all checks pass, from the exact validated revision with the generated
 Cargo.lock present. Supply `CARGO_REGISTRY_TOKEN` through the calling step's env.
-The action checks the public archive's VCS revision against the validated SHA on
-every run. If absent, it publishes via Cargo and then waits up to 300 seconds for
-the same public identity verification. A successful upload is not proof that the
-crate is publicly installable. An unrelated existing version or registry error
-fails immediately; only missing publication is polled. Retries verify an existing
-archive without uploading it again.
 
-The crate must retain `.cargo_vcs_info.json` in its package. Release completion
+Without `crate`, the action publishes every workspace member that publishes to
+crates.io (`cargo metadata`: members with `publish = false`, or whose `publish`
+list omits `crates-io`, are skipped). Members are ordered by their intra-workspace
+dependencies; a path-only dev-dependency imposes no order, because Cargo strips
+it from the package. A publishable member that requires a private member, or a
+dependency cycle, fails before anything is uploaded. Every published member must
+carry the release `version` (normally `workspace.package.version`). With
+`crate`, only that member is published, which is the same set for a single-crate
+repository.
+
+For each crate in order, the action checks the public archive's VCS revision
+against the validated SHA. If absent, it publishes via Cargo. Either way it then
+waits up to 300 seconds until that archive identity is public and the version is
+listed in the crates.io sparse index, before the next crate resolves against it.
+A successful upload is not proof that the crate is publicly installable. An
+unrelated existing version, a different source revision, or a registry error
+fails immediately and publishes nothing further; only missing publication is
+polled. A rerun therefore skips the crates already public from this revision and
+finishes a partially published release. After the last crate, every crate is
+verified again.
+
+Each crate must retain `.cargo_vcs_info.json` in its package. Release completion
 belongs after all registry publications; leave the GitHub release draft until then.
