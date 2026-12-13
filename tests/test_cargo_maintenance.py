@@ -46,7 +46,8 @@ class MaintenanceTests(unittest.TestCase):
         self.assertIn(expected, workflow)
         validation = (ROOT / '.github/workflows/release-action-tests.yml').read_text()
         platforms = validation.split('  package-isolation:\n', 1)[1]
-        self.assertIn(expected, platforms)
+        # Built with Cargo there: install-action needs unzip, absent on Windows images.
+        self.assertIn('cargo install cargo-version-info@1.0.13 --locked', platforms)
         self.assertIn("RELEASE_TOOL_CONTRACT: '1'", platforms)
         self.assertIn('test_release_write.py', platforms)
         action = (ROOT / '.github/actions/prepare-cargo-release/action.yml').read_text()
