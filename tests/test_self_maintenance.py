@@ -29,7 +29,13 @@ class SelfMaintenanceTests(unittest.TestCase):
         self.assertNotIn('secrets.RELEASE_WRITER', workflow)
         for path in (ROOT / '.github/workflows').glob('*.yml'):
             self.assertNotIn('--auto --rebase', path.read_text())
-            self.assertNotIn('gh pr review --approve', path.read_text())
+            # Approving a Dependabot PR (#148) grants no merge: auto-merge still waits for
+            # required checks. Approval exists only there, and only for Dependabot.
+            if path.name != 'dependabot-approve.yml':
+                self.assertNotIn('gh pr review --approve', path.read_text())
+        approve = (ROOT / '.github/workflows/dependabot-approve.yml').read_text()
+        self.assertIn("if: github.actor == 'dependabot[bot]'", approve)
+        self.assertNotIn('gh pr merge', approve)
 
     def test_merge_manifest_has_only_the_reviewed_repository_permissions(self):
         manifest = json.loads((ROOT / '.github/apps/dependency-merger-manifest.json').read_text())
