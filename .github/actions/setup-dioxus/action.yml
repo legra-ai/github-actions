@@ -35,33 +35,34 @@ runs:
       if: steps.cache-dx.outputs.cache-hit != 'true' && inputs.build-from-source != 'true'
       shell: bash
       run: |
-        # Determine platform and archive format
-        if [[ "$OSTYPE" == "linux-gnu"* ]]; then
-          ARCH=$(uname -m)
-          if [[ "${ARCH}" == "aarch64" ]] || [[ "${ARCH}" == "arm64" ]]; then
-            PLATFORM="aarch64-unknown-linux-gnu"
-          elif [[ "${ARCH}" == "x86_64" ]]; then
-            PLATFORM="x86_64-unknown-linux-gnu"
-          fi
-          ARCHIVE="tar.gz"
-        elif [[ "$OSTYPE" == "darwin"* ]]; then
-          if [[ "$(uname -m)" == "arm64" ]]; then
-            PLATFORM="aarch64-apple-darwin"
-          else
-            echo "::error::Intel macOS ($(uname -m)) is not supported; use an Apple Silicon runner" >&2
+        case "$RUNNER_OS/$RUNNER_ARCH" in
+          Linux/X64)
+            PLATFORM=x86_64-unknown-linux-gnu
+            ARCHIVE=tar.gz
+            ;;
+          Linux/ARM64)
+            PLATFORM=aarch64-unknown-linux-gnu
+            ARCHIVE=tar.gz
+            ;;
+          macOS/ARM64)
+            PLATFORM=aarch64-apple-darwin
+            ARCHIVE=tar.gz
+            ;;
+          Windows/X64)
+            PLATFORM=x86_64-pc-windows-msvc
+            ARCHIVE=zip
+            ;;
+          *)
+            printf '::error::Unsupported Dioxus prebuilt runner %s/%s\n' "$RUNNER_OS" "$RUNNER_ARCH" >&2
             exit 1
-          fi
-          ARCHIVE="tar.gz"
-        elif [[ "$OSTYPE" == "msys" ]] || [[ "$OSTYPE" == "win32" ]]; then
-          PLATFORM="x86_64-pc-windows-msvc"
-          ARCHIVE="zip"
-        fi
+            ;;
+        esac
 
         # Download and extract based on archive type
         VERSION="${{ inputs.version }}"
         if [[ "$ARCHIVE" == "zip" ]]; then
           curl -fsSL "https://github.com/DioxusLabs/dioxus/releases/download/v${VERSION}/dx-${PLATFORM}.zip" -o dx.zip
-          unzip -q dx.zip
+          powershell.exe -NoProfile -NonInteractive -Command 'Expand-Archive -LiteralPath "dx.zip" -DestinationPath "."'
           mkdir -p ~/.cargo/bin
           mv dx.exe ~/.cargo/bin/dx.exe
           rm dx.zip
