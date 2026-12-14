@@ -19,9 +19,9 @@ runs:
       env:
         INPUT_DOTENVAGE_VERSION: ${{ inputs.version }}
       run: |
-        version="${INPUT_DOTENVAGE_VERSION:-${DOTENVAGE_VERSION:-0.8.54}}"
+        version="${INPUT_DOTENVAGE_VERSION:-${DOTENVAGE_VERSION:-0.8.55}}"
         if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)*$ ]]; then
-          echo "dotenvage needs an exact version such as 0.8.54" >&2
+          echo "dotenvage needs an exact version such as 0.8.55" >&2
           exit 1
         fi
         printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT" || exit $?

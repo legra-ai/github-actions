@@ -69,7 +69,7 @@ chmod +x "$HOME/.cargo/bin/dotenvage"
                 "GITHUB_OUTPUT": str(output),
             }
             subprocess.run(["bash", "-c", script], env=env, check=True, capture_output=True)
-            self.assertEqual(output.read_text(), "version=0.8.54\n")
+            self.assertEqual(output.read_text(), "version=0.8.55\n")
 
     def test_stale_binary_is_replaced_by_exact_requested_version(self):
         run, actual, calls = self.run_install(existing="0.2.2")
