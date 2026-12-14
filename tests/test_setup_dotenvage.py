@@ -58,6 +58,19 @@ chmod +x "$HOME/.cargo/bin/dotenvage"
             calls = marker.read_text().splitlines() if marker.exists() else []
             return run, actual, calls
 
+    def test_default_version_uses_the_current_release(self):
+        source = ACTION.read_text().split("    - name: Determine version\n", 1)[1]
+        step = source.split("\n    - name:", 1)[0].split("      run: |\n", 1)[1]
+        script = "\n".join(line[8:] for line in step.splitlines())
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "github-output"
+            env = os.environ | {
+                "INPUT_DOTENVAGE_VERSION": "", "DOTENVAGE_VERSION": "",
+                "GITHUB_OUTPUT": str(output),
+            }
+            subprocess.run(["bash", "-c", script], env=env, check=True, capture_output=True)
+            self.assertEqual(output.read_text(), "version=0.8.54\n")
+
     def test_stale_binary_is_replaced_by_exact_requested_version(self):
         run, actual, calls = self.run_install(existing="0.2.2")
         self.assertEqual(run.returncode, 0, run.stderr)
