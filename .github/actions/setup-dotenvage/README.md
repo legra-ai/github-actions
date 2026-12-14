@@ -20,7 +20,7 @@ Installs `dotenvage` with caching for environment file processing.
 
 1. Sets up cargo-binstall (dependency)
 2. Checks for cached `dotenvage` binary
-3. Installs via cargo-binstall if not cached (pinned to version 0.0.9)
+3. Installs the exact version via cargo-binstall when the existing binary reports a different version
 4. Adds `~/.cargo/bin` to PATH
 5. Verifies installation
 
@@ -44,5 +44,6 @@ Works on:
 
 ## Version
 
-Currently pinned to version 0.0.9. To update, edit `action.yml` and
-change the version in the cache key and install command.
+The default version is 0.8.52. Set the `version` input to select another
+exact version or set `DOTENVAGE_VERSION` when no input is supplied. The
+action checks the installed version on every run, including cache hits.
