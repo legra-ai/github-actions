@@ -177,6 +177,24 @@ def complete_plan(source, current, version, latest, manifest_kind='cargo'):
         output(revision=revision, release='true', version=target)
 
 
+def release_messages(tag, manifest_path):
+    if tag:
+        revisions = f'{tag}..HEAD'
+    else:
+        # An untagged repository can have setup history before it became a package.
+        additions = run('git', 'log', '--first-parent', '--reverse', '--diff-filter=A',
+                        '--format=%H', 'HEAD', '--', manifest_path).splitlines()
+        if not additions:
+            raise ValueError(f'Cannot find the first addition of release manifest {manifest_path}')
+        _, *parents = run('git', 'rev-list', '--parents', '-n', '1', additions[0]).split()
+        revisions = f'{parents[0]}..HEAD' if parents else 'HEAD'
+    return [
+        message.strip()
+        for message in run('git', 'log', '--format=%B%x00', revisions).split('\0')
+        if message.strip()
+    ]
+
+
 def prepare():
     manifest_kind = os.environ.get('RELEASE_MANIFEST_KIND', 'cargo')
     manifest = ReleaseManifest(manifest_kind)
@@ -211,8 +229,7 @@ def prepare():
         complete_plan(run('git', 'rev-parse', f'{tag}^{{commit}}'),
                       tags[tag], tags[tag], baseline, manifest_kind=manifest_kind)
         return
-    revisions = f'{tag}..HEAD' if tag else 'HEAD'
-    messages = [message.strip() for message in run('git', 'log', '--format=%B%x00', revisions).split('\0') if message.strip()]
+    messages = release_messages(tag, manifest.path)
     version = next_version(current, tags[tag] if tag else None, messages,
                            os.environ.get('RELEASE_BREAKING_CHANGE_BUMP', 'major'),
                            os.environ.get('RELEASE_BUMP', 'patch'))
