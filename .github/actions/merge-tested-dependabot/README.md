@@ -5,13 +5,12 @@ code. The dedicated merge App needs contents/write, pull_requests/write, workflo
 administration/read. The workflow permission permits CI dependency updates. It must have no other write permissions. Pass its numeric
 `app-id` as well as its installation `token`.
 
-The merger revalidates the current title and exact tested head. It verifies
-that current main is an ancestor and rechecks main before the merge request.
-Stale heads fail the current merge attempt. Dependabot's automatic rebasing
-owns the signed branch refresh; keep it enabled in the repository configuration.
-The App never issues `@dependabot` commands, which Dependabot rejects from Apps.
-Only a new head with complete fresh CI can merge. API failures
-are hard errors; the action never merges or updates a branch to hide them.
+The merger skips draft pull requests before attempting a merge or branch
+refresh. A missing draft status fails the run. For a ready pull request,
+the merger revalidates its title and exact tested head. It verifies that
+the current default branch is an ancestor and rechecks it before merging.
+If the base advances, the merger requests a refresh pinned to the tested
+head and waits for a new successful CI run. API failures are hard errors.
 
 A client ancestry check alone cannot prevent main advancing before GitHub
 processes the merge. The App must obey an active strict status-check ruleset
