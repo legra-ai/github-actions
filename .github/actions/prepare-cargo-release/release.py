@@ -179,7 +179,7 @@ def complete_plan(source, current, version, latest, manifest_kind='cargo'):
 
 def release_messages(tag, manifest_path):
     if tag:
-        revisions = f'{tag}..HEAD'
+        revisions = [f'{tag}..HEAD']
     else:
         # An untagged repository can have setup history before it became a package.
         additions = run('git', 'log', '--first-parent', '--reverse', '--diff-filter=A',
@@ -187,10 +187,12 @@ def release_messages(tag, manifest_path):
         if not additions:
             raise ValueError(f'Cannot find the first addition of release manifest {manifest_path}')
         _, *parents = run('git', 'rev-list', '--parents', '-n', '1', additions[0]).split()
-        revisions = f'{parents[0]}..HEAD' if parents else 'HEAD'
+        # It may also have merged pull requests before it allowed only squash
+        # merges. The commits that a merge brings in are still checked.
+        revisions = ['--no-merges', f'{parents[0]}..HEAD' if parents else 'HEAD']
     return [
         message.strip()
-        for message in run('git', 'log', '--format=%B%x00', revisions).split('\0')
+        for message in run('git', 'log', '--format=%B%x00', *revisions).split('\0')
         if message.strip()
     ]
 

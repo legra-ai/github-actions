@@ -53,6 +53,34 @@ class FirstReleaseHistoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Conventional Commit required"):
             release["next_version"]("0.0.1", None, self.history())
 
+    def merge(self, message, *commits):
+        self.git("switch", "-c", "topic")
+        for commit in commits:
+            self.commit(commit, "topic.md")
+        self.git("switch", "main")
+        self.git("merge", "--no-ff", "-m", message, "topic")
+        self.git("branch", "-d", "topic")
+
+    def test_first_release_skips_merges_but_checks_what_they_bring_in(self):
+        self.commit("feat(codec): add the manifest", "Cargo.toml")
+        self.merge("Merge pull request #1 from example/topic", "docs(codec): describe it")
+        messages = self.history()
+        # Commits of the same second have no fixed order across a merge.
+        self.assertCountEqual(messages, [
+            "docs(codec): describe it", "feat(codec): add the manifest",
+        ])
+        self.assertEqual(release["next_version"]("0.0.1", None, messages), "0.0.1")
+        self.merge("Merge pull request #2 from example/topic", "Describe it without a header")
+        with self.assertRaisesRegex(ValueError, "Conventional Commit required"):
+            release["next_version"]("0.0.1", None, self.history())
+
+    def test_tagged_ranges_still_check_merges(self):
+        self.commit("feat(codec): add the manifest", "Cargo.toml")
+        self.git("tag", "v0.0.1")
+        self.merge("Merge pull request #1 from example/topic", "fix(codec): validate records")
+        with self.assertRaisesRegex(ValueError, "Conventional Commit required"):
+            release["next_version"]("0.0.1", "0.0.1", self.history("v0.0.1"))
+
     def test_root_manifest_and_tagged_ranges(self):
         self.commit("feat(codec): add the manifest", "Cargo.toml")
         self.assertEqual(self.history(), ["feat(codec): add the manifest"])
