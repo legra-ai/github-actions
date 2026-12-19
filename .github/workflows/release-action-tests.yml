@@ -13,7 +13,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.7"
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2
         with:
           toolchain: 1.89.0
       # The workspace publication fixture pins 1.99.1: multi-package `cargo package` resolves
@@ -53,7 +53,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: dx --version | grep -F 'dioxus 0.7.3'
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2
         with:
           toolchain: 1.89.0
       - run: python3 -m unittest discover -s tests -p test_cargo_maintenance.py
