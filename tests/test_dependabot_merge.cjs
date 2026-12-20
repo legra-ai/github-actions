@@ -6,7 +6,7 @@ function fixture() {
   const calls = [];
   const updates = [];
   const run = {event: 'pull_request', conclusion: 'success', head_sha: 'tested', head_branch: 'dependabot/cargo/serde', head_repository: {full_name: 'org/crate'}};
-  const pr = {number: 1, title: 'build(deps): update serde', body: 'Dependency update.', user: {login: 'dependabot[bot]'}, head: {sha: 'tested', repo: {full_name: 'org/crate'}}, base: {ref: 'main'}};
+  const pr = {number: 1, draft: false, title: 'build(deps): update serde', body: 'Dependency update.', user: {login: 'dependabot[bot]'}, head: {sha: 'tested', repo: {full_name: 'org/crate'}}, base: {ref: 'main'}};
   const comparison = {status: 'ahead', merge_base_commit: {sha: 'current-base'}};
   const appId = 123;
   const viewer = {login: 'legra-dependency-merger[bot]'};
@@ -35,6 +35,26 @@ test('successful CI merges only its tested head; the writer merge itself starts 
   assert.equal(f.calls[0].commit_title, 'build(deps): update serde (#1)');
   assert.equal(f.calls[0].commit_message, 'Dependency update.');
   assert.equal(f.calls.length, 1, 'no explicit dispatch: the App-token merge triggers the push run');
+});
+
+for (const status of ['ahead', 'diverged']) {
+  test(`a draft with successful CI stays untouched when ${status}`, async () => {
+    const f = fixture();
+    f.pr.draft = true;
+    f.comparison.status = status;
+    f.comparison.behind_by = status === 'diverged' ? 1 : 0;
+    await merge(f.github, f.context, f.appId);
+    assert.deepEqual(f.calls, []);
+    assert.deepEqual(f.updates, []);
+  });
+}
+
+test('missing draft status cannot authorize a write', async () => {
+  const f = fixture();
+  delete f.pr.draft;
+  await assert.rejects(merge(f.github, f.context, f.appId), /draft status/);
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(f.updates, []);
 });
 
 for (const title of ['Update serde', 'build: update serde', 'oops(deps): update serde', 'fix(deps): ok\nforged']) {

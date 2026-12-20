@@ -19,6 +19,8 @@ module.exports = async function mergeTestedDependabot(github, context, appId) {
   for (const pr of pulls) {
     if (pr.user.login !== 'dependabot[bot]' || pr.base.ref !== branch ||
         pr.head.repo?.full_name !== repository || pr.head.sha !== run.head_sha) continue;
+    if (typeof pr.draft !== 'boolean') throw new Error(`Missing draft status for PR ${pr.number}`);
+    if (pr.draft) continue;
     const title = validateTitle(pr.title);
     await requireStrictMergeIdentity(github, owner, repo, appId, branch);
     const {data: base} = await github.rest.repos.getBranch({owner, repo, branch});
