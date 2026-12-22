@@ -43,7 +43,8 @@ Read-only local verification:
 python3 .github/actions/monitor-release/release_monitor.py inspect .github/release-health.json
 ```
 
-`GH_TOKEN` must be present. `inspect` performs no GitHub writes. `monitor`
+`GH_TOKEN` and the `cargo-version-info` version that `action.yml` installs must
+be present: `cargo version-info plan` decides which commits are releasable. `inspect` performs no GitHub writes. `monitor`
 reconciles issues in `GITHUB_REPOSITORY`. Unhealthy results exit nonzero.
 
 The independent central scheduler detects disabled target workflows and missing

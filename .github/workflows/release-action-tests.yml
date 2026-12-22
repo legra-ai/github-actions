@@ -19,6 +19,9 @@ jobs:
       # The workspace publication fixture pins 1.99.1: multi-package `cargo package` resolves
       # unpublished sibling crates locally only from Cargo 1.90.
       - run: rustup toolchain install 1.99.1 --profile minimal
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        with:
+          tool: cargo-version-info@1.0.69
       - run: uv run --no-project --python 3.13.18 python -m unittest discover -s tests
       - run: node --test tests/test_dependabot_merge.cjs tests/test_require_ci_success.cjs
   workflow-identity:
@@ -41,7 +44,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install the Windows Dioxus release
@@ -60,7 +63,9 @@ jobs:
       - run: python3 -m unittest discover -s tests -p test_package_features.py
       - run: python3 -m unittest discover -s tests -p test_commit_hook.py
       # install-action bootstraps cargo-binstall with unzip, which current Windows images lack.
-      - run: cargo install cargo-version-info@1.0.13 --locked
+      # Its minimum Rust version is newer than the toolchain of the package tests.
+      - run: rustup toolchain install 1.99.1 --profile minimal
+      - run: cargo +1.99.1 install cargo-version-info@1.0.69 --locked
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.7"
