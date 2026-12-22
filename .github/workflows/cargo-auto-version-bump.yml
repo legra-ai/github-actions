@@ -136,7 +136,7 @@ jobs:
       # release-writer GitHub App: the App is the bypass actor on the caller's
       # required-status-checks ruleset (version bumps are allowed to skip the PR
       # checks), which github-actions[bot] can never be.
-      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         id: writer
         with:
           app-id: ${{ secrets.RELEASE_WRITER_APP_ID }}
