@@ -41,17 +41,22 @@ class MaintenanceTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_release_preparation_uses_the_current_contract_tested_public_tool(self):
-        expected = 'tool: cargo-version-info@1.0.13'
+        expected = 'tool: cargo-version-info@1.0.69'
         workflow = (ROOT / '.github/workflows/cargo-maintenance.yml').read_text()
         self.assertIn(expected, workflow)
         validation = (ROOT / '.github/workflows/release-action-tests.yml').read_text()
         platforms = validation.split('  package-isolation:\n', 1)[1]
         # Built with Cargo there: install-action needs unzip, absent on Windows images.
-        self.assertIn('cargo install cargo-version-info@1.0.13 --locked', platforms)
+        self.assertIn('install cargo-version-info@1.0.69 --locked', platforms)
         self.assertIn("RELEASE_TOOL_CONTRACT: '1'", platforms)
         self.assertIn('test_release_write.py', platforms)
         action = (ROOT / '.github/actions/prepare-cargo-release/action.yml').read_text()
         self.assertIn(expected, action)
+        # The uv backend plans with the same tool, so its installation has no condition.
+        self.assertRegex(action, r"- uses: taiki-e/install-action@\S+ # \S+\n      with:\n        tool: cargo-version-info@")
+        for path in ['.github/actions/monitor-release/action.yml', '.github/workflows/release-health.yml',
+                     '.github/workflows/release-action-tests.yml']:
+            self.assertIn(expected, (ROOT / path).read_text(), path)
         self.assertNotIn('@main', action)
 
     def test_minor_and_major_writes_and_publication_wait_for_owner_approval(self):

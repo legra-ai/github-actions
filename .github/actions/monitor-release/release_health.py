@@ -2,11 +2,23 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-import importlib.util
+import json
 from pathlib import Path
+import runpy
+import tempfile
 import tomllib
 
 from release_sources import NotPublished, Sources
+
+ReleasePlan = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'release_plan.py'))['ReleasePlan']
+
+
+def releasable(version, messages):
+    """Whether the shared planner releases these commit messages after `version`."""
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory, 'messages.json')
+        path.write_text(json.dumps(messages), encoding='utf-8')
+        return ReleasePlan.read('--current', version, '--latest', version, '--messages', str(path)).release
 
 
 @dataclass
@@ -58,22 +70,19 @@ class Inspector(Sources):
             raise ValueError('No scheduled release-workflow heartbeat within 36 hours')
 
     def check_unreleased(self, version):
-        source = Path(__file__).parent.parent / 'prepare-cargo-release/release.py'
-        spec = importlib.util.spec_from_file_location('release_health_plan', source)
-        plan = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(plan)
         # bounded: at most 5,000 unreleased commits, one 100-commit API page at a time.
         for page in range(1, 51):
             comparison = self.api.github(
                 f'{self.root}/compare/v{version}...main?per_page=100&page={page}')
             if comparison is None:
                 return  # A missing release tag is reported by the publication check.
-            commits = comparison['commits']
-            for item in commits:
-                commit = item['commit']
-                if plan.next_version(version, version, [commit['message']]) is not None:
-                    if self.age(commit['committer']['date']) > 2:
-                        raise ValueError('Releasable changes on main remain unreleased for over two hours')
+            commits = [item['commit'] for item in comparison['commits']]
+            overdue = [commit['message'] for commit in commits
+                       if self.age(commit['committer']['date']) > 2]
+            # Recent commits may still wait for their release, but must be valid too.
+            releasable(version, [commit['message'] for commit in commits])
+            if releasable(version, overdue):
+                raise ValueError('Releasable changes on main remain unreleased for over two hours')
             if len(commits) < 100:
                 return
         raise ValueError('Unreleased history exceeds the 5,000-commit inspection limit')

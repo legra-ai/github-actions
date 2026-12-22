@@ -10,6 +10,9 @@ inputs:
 runs:
   using: composite
   steps:
+    - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+      with:
+        tool: cargo-version-info@1.0.69
     - shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}

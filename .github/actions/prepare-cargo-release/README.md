@@ -5,9 +5,15 @@ output to **every** validation, build and publication checkout. Only release whe
 `release` is `true` and all repository checks succeed. Main release workflows must
 use one concurrency group with `cancel-in-progress: false`.
 
-The action compares all commits since the latest reachable version tag.
-Fixes and dependency changes produce a patch; `feat` a minor;
-`!` or `BREAKING CHANGE` a major. Documentation, style and CI-only changes do not
+[`cargo version-info plan`](https://github.com/legra-ai/cargo-version-info#cargo-version-info-plan)
+makes the release decision described here, for every manifest kind. This action
+adds what needs GitHub: recovery of unfinished releases, the owner's approval, the
+check for a stale main and the verified version commit.
+
+The planner compares all commits since the latest reachable version tag. Under the
+`conventional` policy, fixes and dependency changes produce a patch; `feat` a minor;
+`!` or `BREAKING CHANGE` a major; the default `patch` policy caps all of them at a
+patch. Documentation, style and CI-only changes do not
 release. A higher stable manifest version is respected only while it covers every
 commit since the latest published tag: the plan is always recomputed from that tag,
 and when those commits need more than the manifest (for example an unpublished
@@ -30,7 +36,7 @@ revision without mutation.
 
 Requires a full git checkout, Python 3.11+ and GitHub CLI. The Cargo backend also
 requires Rust. The explicit `manifest-kind: uv` backend installs pinned uv and
-does not install or invoke Cargo.
+does not invoke Cargo; the planner is a prebuilt binary that runs without it.
 No publishing token is used here. Registry publication belongs exclusively to the
 calling pipeline after its validation gate.
 

@@ -58,7 +58,8 @@ class RecoveryTests(unittest.TestCase):
                     patch.object(release, 'release_pending', return_value=False), \
                     patch.object(release, 'complete_plan') as complete:
                 release.prepare()
-            complete.assert_called_once_with(source, '1.2.3', '1.2.4', '1.2.3', manifest_kind='cargo')
+            plan = release.ReleasePlan(True, '1.2.4', 'patch', False, 'v1.2.3', None, source)
+            complete.assert_called_once_with(plan, '1.2.3', manifest_kind='cargo')
 
     def test_python_alpha_resumes_original_tag_before_newer_main(self):
         pathlib.Path('Cargo.toml').write_text('[package]\nname="example"\nversion="1.3.0-alpha.2"\n')
@@ -108,7 +109,7 @@ class RecoveryTests(unittest.TestCase):
                 patch.object(release, 'output') as output:
             release.prepare()
         approval.assert_called_once_with('minor', '1.3.0')
-        write.assert_called_once_with(self.git('rev-parse', 'HEAD'), '1.3.0')
+        write.assert_called_once_with(self.git('rev-parse', 'HEAD'), '1.3.0', manifest_kind='cargo')
         output.assert_called_once_with(revision='prepared', release='true', version='1.3.0')
 
     def test_automatic_major_cannot_write_without_approval(self):
@@ -144,7 +145,21 @@ class RecoveryTests(unittest.TestCase):
                 patch.object(release, 'release_pending', return_value=False), \
                 patch.object(release, 'complete_plan') as complete:
             release.prepare()
-        complete.assert_called_once_with(source, '1.2.4', '1.3.0', '1.2.3', manifest_kind='cargo')
+        plan = release.ReleasePlan(True, '1.3.0', 'minor', True, 'v1.2.3', None, source)
+        complete.assert_called_once_with(plan, '1.2.4', manifest_kind='cargo')
+
+    def test_pending_release_is_resumed_even_when_later_commits_cannot_be_planned(self):
+        self.git('commit', '--allow-empty', '-m', 'Not a conventional commit')
+        result = subprocess.CompletedProcess([], 0, '{"draft": true}', '')
+        with self.mock_api(result), patch.object(release, 'output') as output:
+            release.prepare()
+        output.assert_called_once_with(revision=self.tagged, release='true', version='1.2.3')
+
+    def test_planning_errors_fail_the_run(self):
+        self.git('commit', '--allow-empty', '-m', 'Not a conventional commit')
+        result = subprocess.CompletedProcess([], 0, '{"draft": false}', '')
+        with self.mock_api(result), self.assertRaisesRegex(ValueError, 'Conventional Commit required'):
+            release.prepare()
 
     def test_api_failure_is_not_an_absent_release(self):
         self.git('commit', '--allow-empty', '-m', 'docs(readme): clarify')

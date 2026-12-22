@@ -249,13 +249,12 @@ class UvReleaseTests(unittest.TestCase):
 
 
 class UvActionContractTests(unittest.TestCase):
-    def test_actions_wire_the_same_explicit_backend_without_installing_cargo_for_uv(self):
+    def test_actions_wire_the_same_explicit_backend_for_uv(self):
         prepare = (ROOT / '.github/actions/prepare-cargo-release/action.yml').read_text()
         tagging = (ROOT / '.github/actions/tag-tested-release/action.yml').read_text()
         for action in (prepare, tagging):
             self.assertIn('manifest-kind:', action)
             self.assertIn("RELEASE_MANIFEST_KIND: ${{ inputs.manifest-kind }}", action)
-        self.assertIn("if: inputs.manifest-kind == 'cargo'", prepare)
         self.assertIn("if: inputs.manifest-kind == 'uv'", prepare)
         self.assertIn('astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2', prepare)
         self.assertIn('version: "0.13.7"', prepare)

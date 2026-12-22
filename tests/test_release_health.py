@@ -117,6 +117,22 @@ class HealthTests(unittest.TestCase):
                 'date': (NOW - timedelta(days=3)).isoformat()}}}]
         self.assertIn('unreleased', self.inspector.inspect().body)
 
+    def commits(self, *entries):
+        path = 'repos/owner/example/compare/v1.2.3...main?per_page=100&page=1'
+        self.api.responses[path]['commits'] = [
+            {'commit': {'message': message, 'committer': {'date': (NOW - age).isoformat()}}}
+            for message, age in entries]
+        return self.inspector.inspect()
+
+    def test_recent_and_unreleasable_commits_are_healthy(self):
+        report = self.commits(('docs(core): clarify', timedelta(days=3)),
+                              ('fix(core): repair', timedelta(hours=1)))
+        self.assertEqual(report.status, 'healthy', report.findings)
+
+    def test_a_recent_commit_that_cannot_be_planned_is_unhealthy(self):
+        report = self.commits(('Update source', timedelta(hours=1)))
+        self.assertIn('Conventional Commit required', report.body)
+
 
 class AlertTests(unittest.TestCase):
     def setUp(self):

@@ -9,78 +9,9 @@ import runpy
 import subprocess
 import sys
 
-ReleaseManifest = runpy.run_path(str(pathlib.Path(__file__).resolve().parents[1] / 'release_manifest.py'))['ReleaseManifest']
-
-
-def version_tuple(value):
-    match = re.fullmatch(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.(0|[1-9]\d*))?', value)
-    if not match:
-        raise ValueError(f'Expected semantic version with optional alpha/beta/rc candidate, got {value!r}')
-    major, minor, patch, channel, candidate = match.groups()
-    return (int(major), int(minor), int(patch),
-            {'alpha': 0, 'beta': 1, 'rc': 2, None: 3}[channel], int(candidate or 0))
-
-
-def tag_version(tag, tag_format):
-    if tag_format not in ('semver', 'pep440'):
-        raise ValueError(f'Unsupported release tag format: {tag_format!r}')
-    pattern = (r'v(\d+\.\d+\.\d+)(?:(a|b|rc)(\d+))?' if tag_format == 'pep440'
-               else r'v(\d+\.\d+\.\d+)(?:-(alpha|beta|rc)\.(\d+))?')
-    match = re.fullmatch(pattern, tag)
-    if not match:
-        return None
-    base, channel, candidate = match.groups()
-    if channel:
-        channel = {'a': 'alpha', 'b': 'beta'}.get(channel, channel)
-        base += f'-{channel}.{candidate}'
-    version_tuple(base)
-    return base
-
-
-def next_version(current, latest, messages, breaking_change_bump='major', release_bump='conventional'):
-    if release_bump not in ('conventional', 'patch'):
-        raise ValueError(f'Invalid release bump policy: {release_bump!r}')
-    if breaking_change_bump not in ('major', 'minor'):
-        raise ValueError(f'Invalid breaking-change bump policy: {breaking_change_bump!r}')
-    policy = json.loads((pathlib.Path(__file__).parent.parent / 'conventional-commit/policy.json').read_text())
-    for message in messages:
-        header = message.splitlines()[0] if message else ''
-        if not re.fullmatch(policy['header_pattern'], header):
-            raise ValueError(f'Conventional Commit required: {header!r}')
-    current_tuple = version_tuple(current)
-    if latest is None:
-        return current
-    if current_tuple > version_tuple(latest):
-        if '-' in current:
-            return current
-        # A higher stable manifest is either a deliberate bump or an unpublished
-        # pending version. Either way it must cover every commit since the last
-        # published tag; never reuse it for commits it did not plan.
-        planned = next_version(latest, latest, messages, breaking_change_bump, release_bump)
-        if planned is not None and version_tuple(planned) > current_tuple:
-            return planned
-        return current
-    if current_tuple < version_tuple(latest):
-        raise ValueError('Manifest version is behind the latest release tag')
-    level = 0
-    for message in messages:
-        header = message.splitlines()[0]
-        if re.match(r'\w+(?:\([^\n]+\))?!:', header) or re.search(r'^BREAKING[ -]CHANGE:', message, re.M):
-            level = max(level, 2 if breaking_change_bump == 'minor' else 3)
-        elif re.match(r'feat(?:\([^\n]+\))?:', header):
-            level = max(level, 2)
-        elif not re.match(r'(?:docs|style|ci)\([^\n]+\):|chore\(release\):', header):
-            level = max(level, 1)
-    if release_bump == 'patch' and level:
-        level = 1
-    if '-' in current:
-        if level == 0:
-            return None
-        base, candidate = current.rsplit('.', 1)
-        return f'{base}.{int(candidate) + 1}'
-    major, minor, patch = current_tuple[:3]
-    return {0: None, 1: f'{major}.{minor}.{patch + 1}',
-            2: f'{major}.{minor + 1}.0', 3: f'{major + 1}.0.0'}[level]
+ACTIONS = pathlib.Path(__file__).resolve().parents[1]
+ReleaseManifest = runpy.run_path(str(ACTIONS / 'release_manifest.py'))['ReleaseManifest']
+ReleasePlan = runpy.run_path(str(ACTIONS / 'release_plan.py'))['ReleasePlan']
 
 
 def run(*args):
@@ -105,21 +36,6 @@ def release_pending(tag):
 
 APPROVAL_ENVIRONMENT = 'release-approval'
 APPROVAL_LEVELS = ('minor', 'major')
-
-
-def bump_level(version, latest):
-    """Classify a planned release against its published baseline: none, patch, minor or major."""
-    if version is None:
-        return 'none'
-    candidate = version_tuple(version)
-    baseline = version_tuple(latest) if latest is not None else (0, 0, 0, 3, 0)
-    # Promoting a prerelease baseline to its stable X.0.0 / X.Y.0 is itself that release.
-    promotion = candidate[3] == 3 and baseline[3] < 3
-    if candidate[0] > baseline[0] or (promotion and candidate[0] > 0 and candidate[1:3] == (0, 0)):
-        return 'major'
-    if candidate[:2] > baseline[:2] or (promotion and candidate[1] > 0 and candidate[2] == 0):
-        return 'minor'
-    return 'patch'
 
 
 def require_release_approval(level, version):
@@ -151,50 +67,27 @@ def require_release_approval(level, version):
                      f'in the {APPROVAL_ENVIRONMENT} environment')
 
 
-def complete_plan(source, current, version, latest, manifest_kind='cargo'):
+def complete_plan(plan, current, manifest_kind='cargo'):
     """Expose a read-only decision or enforce approval before any release mutation."""
     manifest = ReleaseManifest(manifest_kind)
-    target = manifest.manifest_version(version) if version is not None else None
-    current_manifest = manifest.manifest_version(current)
-    level = bump_level(version, latest)
-    approval = level in APPROVAL_LEVELS
+    version = manifest.manifest_version(plan.version)
     if os.environ.get('RELEASE_PLAN_ONLY', 'false') == 'true':
-        output(revision=source, release=str(version is not None).lower(),
-               version=target or current_manifest, bump_level=level,
-               approval_required=str(approval).lower())
+        output(revision=plan.revision, release=str(plan.release).lower(), version=version,
+               bump_level=plan.bump_level, approval_required=str(plan.approval_required).lower())
         return
-    if approval:
-        require_release_approval(level, target)
-    if version is None:
-        output(revision=source, release='false', version=current_manifest)
-    elif version == current:
-        output(revision=source, release='true', version=target)
-    else:
-        if manifest_kind == 'cargo':
-            revision = write_release_commit(source, target)
-        else:
-            revision = write_release_commit(source, target, manifest_kind=manifest_kind)
-        output(revision=revision, release='true', version=target)
+    if plan.approval_required:
+        require_release_approval(plan.bump_level, version)
+    revision = plan.revision
+    if plan.release and plan.version != current:
+        revision = write_release_commit(revision, version, manifest_kind=manifest_kind)
+    output(revision=revision, release=str(plan.release).lower(), version=version)
 
 
-def release_messages(tag, manifest_path):
-    if tag:
-        revisions = [f'{tag}..HEAD']
-    else:
-        # An untagged repository can have setup history before it became a package.
-        additions = run('git', 'log', '--first-parent', '--reverse', '--diff-filter=A',
-                        '--format=%H', 'HEAD', '--', manifest_path).splitlines()
-        if not additions:
-            raise ValueError(f'Cannot find the first addition of release manifest {manifest_path}')
-        _, *parents = run('git', 'rev-list', '--parents', '-n', '1', additions[0]).split()
-        # It may also have merged pull requests before it allowed only squash
-        # merges. The commits that a merge brings in are still checked.
-        revisions = ['--no-merges', f'{parents[0]}..HEAD' if parents else 'HEAD']
-    return [
-        message.strip()
-        for message in run('git', 'log', '--format=%B%x00', *revisions).split('\0')
-        if message.strip()
-    ]
+def plan_release(manifest, current, *arguments):
+    """Ask the shared planner about the checked-out revision."""
+    return ReleasePlan.read('--manifest-path', manifest.path, '--current', current,
+                            '--tag-format', os.environ.get('RELEASE_TAG_FORMAT', 'semver'),
+                            *arguments)
 
 
 def prepare():
@@ -218,25 +111,17 @@ def prepare():
             output(revision=source, release='false', version='')
             return
     current = manifest.policy_version(manifest.version())
-    tag_format = os.environ.get('RELEASE_TAG_FORMAT', 'semver')
-    tags = {tag: tag_version(tag, tag_format)
-            for tag in run('git', 'tag', '--merged', 'HEAD', '--list', 'v*').splitlines()}
-    tags = {tag: version for tag, version in tags.items() if version is not None}
-    tag = max(tags, key=lambda item: version_tuple(tags[item])) if tags else None
-    if tag and release_pending(tag):
+    tagged = plan_release(manifest, current, '--tagged')
+    if tagged.tag and release_pending(tagged.tag):
         # Finish a partial multi-registry release at its immutable source before
         # advancing the version, even if newer main commits have arrived.
-        previous = [version for name, version in tags.items() if name != tag]
-        baseline = max(previous, key=version_tuple) if previous else None
-        complete_plan(run('git', 'rev-parse', f'{tag}^{{commit}}'),
-                      tags[tag], tags[tag], baseline, manifest_kind=manifest_kind)
+        complete_plan(tagged, tagged.version, manifest_kind=manifest_kind)
         return
-    messages = release_messages(tag, manifest.path)
-    version = next_version(current, tags[tag] if tag else None, messages,
-                           os.environ.get('RELEASE_BREAKING_CHANGE_BUMP', 'major'),
-                           os.environ.get('RELEASE_BUMP', 'patch'))
-    complete_plan(source, current, version, tags[tag] if tag else None,
-                  manifest_kind=manifest_kind)
+    plan = plan_release(manifest, current,
+                        '--release-bump', os.environ.get('RELEASE_BUMP', 'patch'),
+                        '--breaking-change-bump',
+                        os.environ.get('RELEASE_BREAKING_CHANGE_BUMP', 'major'))
+    complete_plan(plan, current, manifest_kind=manifest_kind)
 
 
 def gh_api(*args, **kwargs):
