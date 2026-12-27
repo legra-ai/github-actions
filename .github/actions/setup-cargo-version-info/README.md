@@ -20,10 +20,11 @@ management.
 ## What it does
 
 1. Sets up cargo-binstall (dependency)
-2. Checks for cached `cargo-version-info` binary
-3. Installs via cargo-binstall if not cached
+2. Restores the `cargo-version-info` binary from the cache
+3. Installs the requested version via cargo-binstall, unless the binary
+   reports that version already
 4. Adds `~/.cargo/bin` to PATH
-5. Verifies installation
+5. Fails when the binary does not report the requested version
 
 ## After this step
 
