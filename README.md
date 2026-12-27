@@ -39,7 +39,7 @@ Reference actions using the path syntax:
 - name: Generate changelog
   uses: legra-ai/github-actions/.github/actions/generate-changelog@main
   with:
-    release-tag: v0.1.0
+    revision: ${{ github.sha }}
 ```
 
 ## Versioning

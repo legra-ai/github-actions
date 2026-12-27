@@ -163,7 +163,7 @@ jobs:
       - name: Generate changelog
         uses: ./.github/actions/generate-changelog
         with:
-          release-tag: v${{ steps.version.outputs.version }}
+          revision: HEAD
           output-file: CHANGELOG.md
 
       - name: Create GitHub Release

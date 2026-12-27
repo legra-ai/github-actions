@@ -9,28 +9,32 @@ cargo-version-info.
 - name: Generate changelog
   uses: ./.github/actions/generate-changelog
   with:
-    release-tag: v0.1.3
+    revision: ${{ github.sha }}
     output-file: CHANGELOG.md # optional, defaults to CHANGELOG.md
 ```
 
 ## Inputs
 
-| Input         | Description                  | Required | Default        |
-| ------------- | ---------------------------- | -------- | -------------- |
-| `release-tag` | Release tag (e.g., `v0.1.3`) | Yes      | -              |
-| `output-file` | File to write changelog to   | No       | `CHANGELOG.md` |
+| Input         | Description                               | Required | Default        |
+| ------------- | ----------------------------------------- | -------- | -------------- |
+| `revision`    | Git revision of the release (must exist)  | Yes      | -              |
+| `output-file` | File to write changelog to                | No       | `CHANGELOG.md` |
+
+The checkout needs the full history and the tags: use `fetch-depth: 0`
+with `actions/checkout`.
 
 ## Features
 
 - Uses `cargo version-info changelog` for unified version management
-- Automatically handles tags that don't exist yet
-- Falls back to generating changelog from previous tag to HEAD
-- Smart handling of first release (no previous tag)
+- Lists what came after the previous version tag in the history of the
+  revision, up to the revision itself
+- Gives the same entries before and after the release tag is created
+- Lists everything at the first release
 
 ## What it does
 
 1. Sets up cargo-version-info (dependency)
-2. Calls `cargo version-info changelog --at <tag> --output <file>`
+2. Calls `cargo version-info changelog --at <revision> --output <file>`
 3. Generates changelog based on conventional commits
 
 ## Dependencies
@@ -47,6 +51,6 @@ Creates a markdown file with the changelog for the specified release.
 - name: Generate changelog
   uses: ./.github/actions/generate-changelog
   with:
-    release-tag: v${{ steps.version.outputs.version }}
+    revision: ${{ github.sha }}
     output-file: CHANGELOG.md
 ```
