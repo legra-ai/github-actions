@@ -73,3 +73,35 @@ jobs:
         run: python3 -m unittest discover -s tests -p test_release_write.py
         env:
           RELEASE_TOOL_CONTRACT: '1'
+  setup-cargo-tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # Each action first installs an old version, as a cache of another job
+      # would restore it, and then has to replace it by the newest one.
+      - uses: ./.github/actions/setup-cargo-version-info
+        with:
+          version: 1.0.69
+      - uses: ./.github/actions/setup-cargo-version-info
+      - uses: ./.github/actions/setup-cargo-fmt-toml
+        with:
+          version: 1.0.54
+      - uses: ./.github/actions/setup-cargo-fmt-toml
+      - uses: ./.github/actions/setup-cargo-propagate-features
+        with:
+          version: 1.0.53
+      - uses: ./.github/actions/setup-cargo-propagate-features
+      - name: Every tool reports the version that crates.io has
+        shell: bash
+        run: |
+          newest() {
+            curl -sfL -A "legra-ai-github-actions" "https://crates.io/api/v1/crates/$1" | jq -r .crate.max_stable_version | tr -d '\r'
+          }
+          cargo-version-info --tool-version | tr -d '\r' | grep -Fx "cargo-version-info $(newest cargo-version-info)"
+          cargo fmt-toml --version | tr -d '\r' | grep -Fx "cargo-fmt-toml $(newest cargo-fmt-toml)"
+          cargo propagate-features --version | tr -d '\r' | grep -Fx "cargo-propagate-features $(newest cargo-propagate-features)"
