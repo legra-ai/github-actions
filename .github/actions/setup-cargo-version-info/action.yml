@@ -54,34 +54,9 @@ runs:
         path: ~/.cargo/bin/cargo-version-info${{ runner.os == 'Windows' && '.exe' || '' }}
         key: cargo-version-info-${{ steps.version.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
 
-    # Other caches, such as that of Swatinem/rust-cache, restore an older binary
-    # to the same place, and it can then have been saved under the key of a newer
-    # version. So only the version that the binary itself reports counts.
     - name: Install the requested cargo-version-info version
       shell: bash
       env:
-        EXPECTED_VERSION: ${{ steps.version.outputs.version }}
-        EXTENSION: ${{ runner.os == 'Windows' && '.exe' || '' }}
-      run: |
-        binary="$HOME/.cargo/bin/cargo-version-info${EXTENSION}"
-        installed_version() {
-          chmod +x "$binary" 2>/dev/null && "$binary" --tool-version 2>/dev/null | tr -d '\r'
-        }
-        expected="cargo-version-info $EXPECTED_VERSION"
-        if [ "$(installed_version)" != "$expected" ]; then
-          requested=()
-          if [ "$EXPECTED_VERSION" != latest ]; then
-            requested=(--version "=$EXPECTED_VERSION")
-          fi
-          cargo binstall --locked --no-confirm --force "${requested[@]}" cargo-version-info || exit $?
-        fi
-        actual="$(installed_version)" || actual=""
-        if [ -z "$actual" ]; then
-          echo "cargo-version-info does not run after its installation" >&2
-          exit 1
-        fi
-        if [ "$EXPECTED_VERSION" != latest ] && [ "$actual" != "$expected" ]; then
-          echo "Expected $expected, but found $actual" >&2
-          exit 1
-        fi
-        echo "✓ $actual is ready"
+        ACTION_PATH: ${{ github.action_path }}
+        VERSION: ${{ steps.version.outputs.version }}
+      run: bash "$ACTION_PATH/../../scripts/install-cargo-tool.sh" cargo-version-info "$VERSION" --tool-version

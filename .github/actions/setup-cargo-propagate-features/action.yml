@@ -50,83 +50,13 @@ runs:
 
     - name: Cache cargo-propagate-features binary
       uses: actions/cache@v6
-      id: cache-cargo-propagate-features
       with:
         path: ~/.cargo/bin/cargo-propagate-features${{ runner.os == 'Windows' && '.exe' || '' }}
         key: cargo-propagate-features-${{ steps.version.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
 
-    - name: Install cargo-propagate-features if not cached
-      if: steps.cache-cargo-propagate-features.outputs.cache-hit != 'true'
+    - name: Install the requested cargo-propagate-features version
       shell: bash
-      run: |
-        echo "Installing cargo-propagate-features via cargo-binstall..."
-        CARGO_PROPAGATE_FEATURES_BIN="$HOME/.cargo/bin/cargo-propagate-features"${{ runner.os == 'Windows' && '.exe' || '' }}
-
-        # Check if binary already exists (from previous run or cache)
-        if [ -f "$CARGO_PROPAGATE_FEATURES_BIN" ]; then
-          echo "✓ cargo-propagate-features binary already exists at $CARGO_PROPAGATE_FEATURES_BIN"
-          chmod +x "$CARGO_PROPAGATE_FEATURES_BIN"
-        else
-          # Binary doesn't exist, install it
-          echo "Binary not found, installing cargo-propagate-features..."
-          VERSION="${{ steps.version.outputs.version }}"
-          # Use --force to ensure installation even if cargo-binstall's cache thinks it's installed
-          if [ "$VERSION" = "latest" ]; then
-            cargo binstall --locked --no-confirm --force cargo-propagate-features
-          else
-            cargo binstall --locked --no-confirm --force --version "${VERSION}" cargo-propagate-features
-          fi
-
-          # Verify binary exists and make it executable
-          if [ -f "$CARGO_PROPAGATE_FEATURES_BIN" ]; then
-            chmod +x "$CARGO_PROPAGATE_FEATURES_BIN"
-            echo "✓ cargo-propagate-features installed and made executable"
-          else
-            echo "❌ Error: Binary not found at $CARGO_PROPAGATE_FEATURES_BIN after installation"
-            echo "Checking cargo bin directory:"
-            ls -la "$HOME/.cargo/bin/" || echo "Directory does not exist"
-            echo "Checking if cargo-propagate-features is in PATH:"
-            which cargo-propagate-features || echo "cargo-propagate-features not in PATH"
-            exit 1
-          fi
-        fi
-
-    - name: Ensure cached binary is executable or install
-      if: steps.cache-cargo-propagate-features.outputs.cache-hit == 'true'
-      shell: bash
-      run: |
-        CARGO_PROPAGATE_FEATURES_BIN="$HOME/.cargo/bin/cargo-propagate-features"${{ runner.os == 'Windows' && '.exe' || '' }}
-        if [ -f "$CARGO_PROPAGATE_FEATURES_BIN" ]; then
-          chmod +x "$CARGO_PROPAGATE_FEATURES_BIN"
-          echo "✓ Ensured cached cargo-propagate-features binary is executable"
-        else
-          echo "⚠ Cached binary not found at $CARGO_PROPAGATE_FEATURES_BIN, installing..."
-          # Use --force to ensure installation even if cargo-binstall's cache thinks it's installed
-          cargo binstall --locked --no-confirm --force cargo-propagate-features
-
-          # Verify binary exists and make it executable
-          if [ -f "$CARGO_PROPAGATE_FEATURES_BIN" ]; then
-            chmod +x "$CARGO_PROPAGATE_FEATURES_BIN"
-            echo "✓ cargo-propagate-features installed and made executable"
-          else
-            echo "❌ Error: Binary not found at $CARGO_PROPAGATE_FEATURES_BIN after installation"
-            echo "Checking cargo bin directory:"
-            ls -la "$HOME/.cargo/bin/" || echo "Directory does not exist"
-            echo "Checking if cargo-propagate-features is in PATH:"
-            which cargo-propagate-features || echo "cargo-propagate-features not in PATH"
-            exit 1
-          fi
-        fi
-
-    - name: Verify installation
-      shell: bash
-      run: |
-        CARGO_PROPAGATE_FEATURES_BIN="$HOME/.cargo/bin/cargo-propagate-features"${{ runner.os == 'Windows' && '.exe' || '' }}
-        if [ -f "$CARGO_PROPAGATE_FEATURES_BIN" ] && [ -x "$CARGO_PROPAGATE_FEATURES_BIN" ]; then
-          echo "✓ cargo-propagate-features binary installed at $CARGO_PROPAGATE_FEATURES_BIN"
-        else
-          echo "Error: cargo-propagate-features binary not found or not executable at $CARGO_PROPAGATE_FEATURES_BIN"
-          echo "Checking cargo bin directory:"
-          ls -la "$HOME/.cargo/bin/" || echo "Directory does not exist"
-          exit 1
-        fi
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        VERSION: ${{ steps.version.outputs.version }}
+      run: bash "$ACTION_PATH/../../scripts/install-cargo-tool.sh" cargo-propagate-features "$VERSION" --version
