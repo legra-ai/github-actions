@@ -73,3 +73,34 @@ jobs:
         run: python3 -m unittest discover -s tests -p test_release_write.py
         env:
           RELEASE_TOOL_CONTRACT: '1'
+  setup-cargo-version-info:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # This repository has no Cargo.toml, so this also shows that none is needed.
+      - name: Put an old version in place, as a cache of another job would
+        uses: ./.github/actions/setup-cargo-version-info
+        with:
+          version: 1.0.69
+      - uses: ./.github/actions/setup-cargo-version-info
+      - name: The binary reports the version that crates.io has
+        shell: bash
+        run: |
+          expected=$(curl -sfL -A "legra-ai-github-actions" https://crates.io/api/v1/crates/cargo-version-info | jq -r .crate.max_stable_version | tr -d '\r')
+          actual=$(cargo-version-info --tool-version | tr -d '\r')
+          echo "expected $expected, actual $actual"
+          test ! -e Cargo.toml
+          test "$actual" = "cargo-version-info $expected"
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2
+        with:
+          toolchain: 1.99.1
+      - name: Build from source when there is no binary
+        shell: bash
+        run: |
+          cargo binstall --locked --no-confirm --force --disable-strategies crate-meta-data,quick-install --version =1.0.75 cargo-version-info
+          cargo-version-info --tool-version
