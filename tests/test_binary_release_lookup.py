@@ -1,4 +1,5 @@
 """Draft lookup must preserve identity and distinguish absence from API failure."""
+import isolation
 import hashlib
 import importlib.util
 import json

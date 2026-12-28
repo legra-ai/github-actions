@@ -1,5 +1,6 @@
 """The planner is `cargo version-info plan`; its decisions are tested in that repository."""
 
+import isolation
 import json
 import os
 from pathlib import Path

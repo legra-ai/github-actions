@@ -1,5 +1,6 @@
 """Caller language packages are attached once, from the release revision's own run."""
 
+import isolation
 import hashlib
 import importlib.util
 import json

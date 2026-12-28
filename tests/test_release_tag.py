@@ -1,5 +1,6 @@
 """Real git regression for immutable release identity and retry semantics."""
 
+import isolation
 import importlib.util
 import os
 import pathlib

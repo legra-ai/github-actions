@@ -1,5 +1,6 @@
 """Publication happens only in the run that validated the exact release revision."""
 
+import isolation
 import importlib.util
 import os
 import pathlib

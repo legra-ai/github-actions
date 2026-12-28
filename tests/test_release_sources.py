@@ -1,5 +1,6 @@
 """Exercise real public-artifact acceptance and error handling without publishing."""
 
+import isolation
 from contextlib import contextmanager
 import hashlib
 import io

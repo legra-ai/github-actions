@@ -1,5 +1,6 @@
 """The independent scheduler must actually inspect the declared install channels."""
 
+import isolation
 import importlib.util
 import json
 from pathlib import Path

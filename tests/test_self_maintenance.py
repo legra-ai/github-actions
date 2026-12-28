@@ -1,4 +1,5 @@
 """The policy repository must use its own tested dependency merge contract."""
+import isolation
 from pathlib import Path
 import json
 import unittest
