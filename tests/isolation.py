@@ -18,7 +18,7 @@ import tempfile
 
 # What the tests need of each program. No list lets anything reach a registry or GitHub to write.
 COMMANDS = {
-    'cargo': ['build', 'check', 'clippy', 'doc', 'generate-lockfile', 'metadata', 'package', 'test', 'version-info',
+    'cargo': ['build', 'check', 'clippy', 'doc', 'generate-lockfile', 'metadata', 'package', 'test', 'update', 'version-info',
               '--version', '-V'],
     'uv': ['lock', 'run', 'version', '--version'],
     'gh': [], 'npm': [], 'npx': [], 'pnpm': [], 'yarn': [], 'twine': [], 'docker': [],
