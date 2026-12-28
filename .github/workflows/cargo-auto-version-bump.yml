@@ -109,6 +109,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: check-dependency-update
     if: needs.check-dependency-update.outputs.is_dependency_update == 'true'
+    # The upload may wait 45 minutes for the rate limit of crates.io.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
         with:
@@ -232,19 +234,12 @@ jobs:
       # Treats "already exists on crates.io" as success so the job is
       # safely re-runnable. See dotenvage commit 0e30aa3 for context.
       - name: Publish to crates.io
+        uses: legra-ai/github-actions/.github/actions/upload-crate@main
+        with:
+          crate: ${{ inputs.crate-name }}
+          version: ${{ env.NEW_VERSION }}
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
-          CRATE: ${{ inputs.crate-name }}
-        run: |
-          rc=0
-          LOG=$(cargo publish --allow-dirty 2>&1) || rc=$?
-          echo "$LOG"
-          if [ "$rc" -eq 0 ]; then exit 0; fi
-          if echo "$LOG" | grep -q "already exists on crates.io"; then
-            echo "ℹ️  $CRATE $NEW_VERSION already on crates.io, skipping"
-            exit 0
-          fi
-          exit "$rc"
 
       - name: Release summary
         env:
