@@ -1,5 +1,6 @@
 """Which binary of a cargo tool the setup actions leave behind."""
 
+import isolation
 from pathlib import Path
 import os
 import subprocess

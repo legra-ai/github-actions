@@ -1,4 +1,5 @@
 """Package validation covers every crates.io-publishable member and skips private ones."""
+import isolation
 import contextlib
 import importlib.util
 import json

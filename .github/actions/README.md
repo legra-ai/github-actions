@@ -52,6 +52,8 @@ the action name to view its documentation:
 
 ### Release Management Actions
 
+- **[upload-crate](upload-crate/README.md)** - Publish a crate and wait
+  when crates.io limits the rate of the account
 - **[create-or-update-release](create-or-update-release/README.md)** -
   Create or update GitHub release
 - **[publish-draft-release](publish-draft-release/README.md)** -

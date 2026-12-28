@@ -1,5 +1,6 @@
 """Release health must reflect public installation results, not just green CI."""
 
+import isolation
 from datetime import datetime, timedelta, timezone
 import pathlib
 import sys

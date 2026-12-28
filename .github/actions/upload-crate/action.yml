@@ -1,0 +1,18 @@
+name: Upload crate
+description: Publish the crate of the working directory, and wait when crates.io limits the rate of the account
+inputs:
+  crate:
+    required: true
+    description: Crate name, for the messages
+  version:
+    required: true
+    description: Version that is published, for the messages
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        RELEASE_CRATE: ${{ inputs.crate }}
+        RELEASE_VERSION: ${{ inputs.version }}
+        RELEASE_ACTION_PATH: ${{ github.action_path }}
+      run: python3 "$RELEASE_ACTION_PATH/upload.py"

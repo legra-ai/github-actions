@@ -1,5 +1,6 @@
 """Minor and major releases require a human review for the exact level, version and source."""
 
+import isolation
 import dataclasses
 import importlib.util
 import json

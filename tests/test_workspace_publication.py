@@ -1,4 +1,5 @@
 """A multi-crate workspace publishes every crates.io member, dependencies first, resumably."""
+import isolation
 import contextlib
 import importlib.util
 import os
@@ -19,7 +20,6 @@ SPEC = importlib.util.spec_from_file_location('workspace_publish', ROOT / '.gith
 publish = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(publish)
 
-REAL_RUN = subprocess.run
 VERSION = '0.3.1'
 REVISION = 'a' * 40
 
@@ -109,11 +109,9 @@ class Registry:
                     raise NotPublished(f'{name} {version} is absent from the crates.io index')
         return Index()
 
-    def run(self, command, **kwargs):
-        if command[:2] != ['cargo', 'publish']:
-            # subprocess.check_output delegates to run; only uploads are simulated.
-            return REAL_RUN(command, **kwargs)
-        name = command[command.index('--package') + 1]
+    def attempt(self, upload):
+        """Take the place of one run of `cargo publish`."""
+        name = upload.command[upload.command.index('--package') + 1]
         for dependency in DEPENDENCIES[name]:
             if dependency not in self.indexed:
                 raise AssertionError(f'{name} published before {dependency} was in the index')
@@ -194,7 +192,7 @@ class WorkspacePublicationTests(unittest.TestCase):
             return real_check_output(command, **kwargs)
         with contextlib.chdir(root), patch.dict(os.environ, environment), \
                 patch.object(publish.subprocess, 'check_output', side_effect=check_output), \
-                patch.object(publish.subprocess, 'run', side_effect=registry.run), \
+                patch.object(publish.CargoUpload, 'attempt', autospec=True, side_effect=registry.attempt), \
                 patch.object(publish, 'Verifier', side_effect=registry.verifier), \
                 patch.object(publish, 'IndexVisibility', side_effect=registry.index), \
                 patch.object(publish, 'assert_clean_package') as clean, \
@@ -238,7 +236,7 @@ class WorkspacePublicationTests(unittest.TestCase):
         with workspace() as root, patch.dict(os.environ, RELEASE_VERSION='0.3.2'):
             environment = {'RELEASE_VERSION': '0.3.2', 'RELEASE_REVISION': REVISION}
             with contextlib.chdir(root), patch.dict(os.environ, environment), \
-                    patch.object(publish.subprocess, 'run', side_effect=registry.run), \
+                    patch.object(publish.CargoUpload, 'attempt', autospec=True, side_effect=registry.attempt), \
                     patch.object(publish, 'Verifier', side_effect=registry.verifier):
                 real = subprocess.check_output
                 with patch.object(publish.subprocess, 'check_output',
@@ -268,7 +266,7 @@ class WorkspacePackageArchiveTests(unittest.TestCase):
                 if command[:2] == ['cargo', 'test']:
                     tested.append(Path(kwargs['cwd']).name)
                 return real_run(command, **kwargs)
-            with contextlib.chdir(root), patch.dict(os.environ, {'PACKAGE_PUBLISHED': 'false'}), \
+            with contextlib.chdir(root), patch.dict(os.environ, PACKAGE_PUBLISHED='false', CARGO_NET_OFFLINE='true'), \
                     patch.object(package_test.subprocess, 'run', side_effect=run):
                 package_test.main()
         self.assertEqual(list(dict.fromkeys(tested)),

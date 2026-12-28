@@ -1,5 +1,6 @@
 """An unfinished tagged release must survive later commits on main."""
 
+import isolation
 import importlib.util
 import os
 import pathlib

@@ -1,5 +1,6 @@
 """Regression tests for the reusable Cargo release workflow contract."""
 
+import isolation
 from pathlib import Path
 import unittest
 

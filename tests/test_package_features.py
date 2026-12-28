@@ -1,4 +1,5 @@
 """Optional-feature behavior must execute before and after publication."""
+import isolation
 import os
 import importlib.util
 from pathlib import Path

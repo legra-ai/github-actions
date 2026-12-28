@@ -1,5 +1,6 @@
 """Publication cannot complete before public archives have verified identity."""
 
+import isolation
 import hashlib
 import importlib.util
 import io

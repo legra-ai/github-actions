@@ -24,5 +24,12 @@ polled. A rerun therefore skips the crates already public from this revision and
 finishes a partially published release. After the last crate, every crate is
 verified again.
 
+When crates.io refuses an upload because the account publishes too fast, the
+action waits until the time that crates.io names and tries again, at most 45
+minutes for all crates together; [upload-crate](../upload-crate/README.md) has
+the details. Before each new attempt it looks whether the validated revision is
+public already. If the job has a `timeout-minutes`, make it at least 90. Tokens of a GitHub App
+are valid for one hour: create a new one for the steps after this action.
+
 Each crate must retain `.cargo_vcs_info.json` in its package. Release completion
 belongs after all registry publications; leave the GitHub release draft until then.

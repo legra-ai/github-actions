@@ -1,5 +1,6 @@
 """A needed version bump is written to main by the authorized writer."""
 
+import isolation
 import importlib.util
 import json
 import os

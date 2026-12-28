@@ -1,5 +1,6 @@
 """Bootstrap must authenticate release lookups and never cache an unresolved latest."""
 
+import isolation
 import os
 from pathlib import Path
 import subprocess

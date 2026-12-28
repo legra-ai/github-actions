@@ -12,7 +12,9 @@ from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 sys.path.insert(0, str(Path(__file__).parent.parent / 'verify-registry-publication'))
+sys.path.insert(0, str(Path(__file__).parent.parent / 'upload-crate'))
 from cargo_workspace import PublishableWorkspace
+from upload import CargoUpload, Patience
 from verification import API, NotPublished, Verifier, await_publication
 
 VISIBILITY_TIMEOUT = 300
@@ -119,34 +121,41 @@ class IndexVisibility:
 class CratePublication:
     """Publish one crate unless its validated revision is already public, then await visibility."""
 
-    def __init__(self, crate, version, revision):
+    def __init__(self, crate, version, revision, patience):
         self.crate = crate
         self.verifier = Verifier(API(''), 'crates', crate.name, version, revision, None)
         self.index = IndexVisibility(crate.name, version)
+        command = ['cargo', 'publish', '--locked', '--allow-dirty', '--package', crate.name]
+        self.upload = CargoUpload(crate.name, command, patience)
 
     def visible(self):
         """The public archive carries the validated revision and the index lists the version."""
         self.verifier.check()
         self.index.check()
 
-    def publish(self):
-        """Return whether this run uploaded the crate; a foreign existing archive fails here."""
+    def already_public(self):
+        """Whether the validated revision is public; a foreign existing archive fails here."""
         try:
             self.verifier.check()
-            uploaded = False
-            print(f'{self.crate.name} {self.crate.version} is already public from the validated revision')
         except NotPublished:
+            return False
+        print(f'{self.crate.name} {self.crate.version} is already public from the validated revision')
+        return True
+
+    def publish(self):
+        """Return whether this run uploaded the crate."""
+        uploaded = False
+        if not self.already_public():
             assert_clean_package(self.crate.name)
-            subprocess.run(['cargo', 'publish', '--locked', '--allow-dirty', '--package', self.crate.name],
-                           check=True)
-            uploaded = True
+            uploaded = self.upload.run(self.already_public)
         await_publication(self.visible, VISIBILITY_TIMEOUT)
         return uploaded
 
 
 def publish_workspace(crates, version, revision):
     """Publish in order; each crate is visible before the next resolves against the index."""
-    publications = [CratePublication(crate, version, revision) for crate in crates]
+    patience = Patience()
+    publications = [CratePublication(crate, version, revision, patience) for crate in crates]
     for publication in publications:
         publication.publish()
     for publication in publications:

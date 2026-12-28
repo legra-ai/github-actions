@@ -1,5 +1,6 @@
 """The shared planner must support a real static Python project without Cargo."""
 
+import isolation
 import base64
 import importlib.util
 import json

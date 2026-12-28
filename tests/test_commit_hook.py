@@ -1,4 +1,5 @@
 """The local hook must validate the first scoped Conventional Commit header."""
+import isolation
 import os
 from pathlib import Path
 import subprocess

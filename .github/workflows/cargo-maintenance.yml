@@ -320,7 +320,8 @@ jobs:
       needs.approval.result == 'success' &&
       (needs.binary.result == 'success' || needs.binary.result == 'skipped')
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # The upload may wait 45 minutes for the rate limit of crates.io.
+    timeout-minutes: 90
     steps:
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         id: writer
@@ -398,10 +399,19 @@ jobs:
           PACKAGE_PUBLISHED: 'true'
           RELEASE_REVISION: ${{ needs.prepare.outputs.revision }}
         run: python3 "$POLICY_ROOT/.github/actions/test-cargo-package/package_test.py"
+      # The first token is valid for an hour, and the upload may have waited for most of it.
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+        if: inputs.complete-release
+        id: completer
+        with:
+          app-id: ${{ secrets.RELEASE_WRITER_APP_ID }}
+          private-key: ${{ secrets.RELEASE_WRITER_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
       - name: Complete verified release
         if: inputs.complete-release
         env:
-          GH_TOKEN: ${{ steps.writer.outputs.token }}
+          GH_TOKEN: ${{ steps.completer.outputs.token }}
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
         run: gh release edit "v$RELEASE_VERSION" --draft=false
 

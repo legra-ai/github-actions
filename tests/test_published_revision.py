@@ -1,4 +1,5 @@
 """An already published version is not sufficient evidence for a successful retry."""
+import isolation
 import importlib.util
 import os
 import pathlib
@@ -14,6 +15,7 @@ source = pathlib.Path(__file__).parents[1] / '.github/actions/publish-tested-cra
 spec = importlib.util.spec_from_file_location('publish', source)
 publish = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publish)
+from upload import UploadFailed
 
 
 class RootPackage:
@@ -30,12 +32,12 @@ class Crate:
 
 class PublishedRevisionTests(unittest.TestCase):
     def publication(self):
-        publication = publish.CratePublication(Crate(), '1.2.3', 'a' * 40)
+        publication = publish.CratePublication(Crate(), '1.2.3', 'a' * 40, publish.Patience())
         publication.index = unittest.mock.MagicMock()
         return publication
 
     def test_successful_cargo_upload_still_requires_public_archive_verification(self):
-        with patch.object(publish.subprocess, 'run') as cargo, \
+        with patch.object(publish.CargoUpload, 'attempt') as cargo, \
                 patch.object(publish, 'Verifier') as verifier, \
                 patch.object(publish, 'assert_clean_package') as clean, \
                 patch.object(publish, 'await_publication') as verify:
@@ -46,8 +48,22 @@ class PublishedRevisionTests(unittest.TestCase):
         clean.assert_called_once_with('example')
         verify.assert_called_once_with(publication.visible, 300)
 
+    def test_a_refused_upload_looks_for_the_validated_revision_before_it_tries_again(self):
+        refusal = UploadFailed(
+            101, ['cargo', 'publish'], 'You have published too many new crates in a short period of time. Please try '
+            'again after Mon, 28 Dec 2026 12:00:00 GMT and see https://crates.io/docs/rate-limits for more details.')
+        with patch.object(publish.CargoUpload, 'attempt', side_effect=refusal) as cargo, \
+                patch.object(publish, 'Verifier') as verifier, \
+                patch.object(publish, 'assert_clean_package'), patch.object(publish, 'await_publication'):
+            verifier.return_value.check.side_effect = [NotPublished('missing'), None]
+            publication = self.publication()
+            publication.upload.patience.sleep = unittest.mock.Mock()
+            self.assertFalse(publication.publish())
+        cargo.assert_called_once_with()
+        publication.upload.patience.sleep.assert_called_once()
+
     def test_existing_mismatched_archive_is_never_republished(self):
-        with patch.object(publish.subprocess, 'run') as cargo, \
+        with patch.object(publish.CargoUpload, 'attempt') as cargo, \
                 patch.object(publish, 'Verifier') as verifier:
             verifier.return_value.check.side_effect = ValueError('source differs')
             with self.assertRaisesRegex(ValueError, 'source differs'):
@@ -55,7 +71,7 @@ class PublishedRevisionTests(unittest.TestCase):
         cargo.assert_not_called()
 
     def test_existing_verified_archive_requires_no_upload(self):
-        with patch.object(publish.subprocess, 'run') as cargo, \
+        with patch.object(publish.CargoUpload, 'attempt') as cargo, \
                 patch.object(publish, 'Verifier') as verifier:
             publication = self.publication()
             self.assertFalse(publication.publish())
