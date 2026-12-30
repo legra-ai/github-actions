@@ -14,7 +14,7 @@ The planner compares all commits since the latest reachable version tag. Under t
 `conventional` policy, fixes and dependency changes produce a patch; `feat` a minor;
 `!` or `BREAKING CHANGE` a major; the default `patch` policy caps all of them at a
 patch. Documentation, style and CI-only changes do not
-release. A higher stable manifest version is respected only while it covers every
+release, and neither do [lockfile-only changes of a library](#lockfile-only-changes). A higher stable manifest version is respected only while it covers every
 commit since the latest published tag: the plan is always recomputed from that tag,
 and when those commits need more than the manifest (for example an unpublished
 `chore(release): prepare X.Y.Z` followed by a feature or breaking change), the
@@ -52,6 +52,20 @@ as Cargo version `0.2.0-alpha.1`; the default `semver` recognizes
 the planner uses only the selected spelling and never retags historical releases.
 With the Cargo backend, outputs carry the Cargo semantic version; companion hooks
 synchronize Python's PEP 440 spelling before the verified version commit.
+
+## Lockfile-only changes
+
+Users of a library never receive its lockfile: Cargo and Python installers resolve
+the dependencies in the consuming project. A new version of a library is therefore
+not prepared when every releasable commit since the latest tag changes only
+`Cargo.lock` or `uv.lock`. The updates are still merged and tested, and are part of
+the next release. A changed version requirement in a manifest does release.
+
+The source decides what is a library. A repository keeps releasing for its lockfile
+when it has a publishable package with an executable, or any `cdylib` or `staticlib`,
+such as native bindings: users install those with the locked dependencies inside.
+Packages below `tests`, `examples`, `benches`, `fuzz` and `fixtures` do not count.
+A version that is already prepared or tagged is always finished.
 
 ## Static Python projects
 

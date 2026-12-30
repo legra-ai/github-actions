@@ -130,6 +130,25 @@ class HealthTests(unittest.TestCase):
                               ('fix(core): repair', timedelta(hours=1)))
         self.assertEqual(report.status, 'healthy', report.findings)
 
+    def lockfile_update(self, config, *files):
+        self.inspector.config = {**CONFIG, **config}
+        self.api.responses['repos/owner/example/commits/abc'] = {
+            'files': [{'filename': name} for name in files]}
+        path = 'repos/owner/example/compare/v1.2.3...main?per_page=100&page=1'
+        self.api.responses[path]['commits'] = [{'sha': 'abc', 'commit': {
+            'message': 'build(deps): bump one', 'committer': {
+                'date': (NOW - timedelta(days=3)).isoformat()}}}]
+        return self.inspector.inspect()
+
+    def test_a_library_does_not_owe_a_release_for_its_lockfile(self):
+        library = {'registries': {'crates': 'example'}, 'cli_assets': [], 'recovery_asset': None}
+        report = self.lockfile_update(library, 'Cargo.lock')
+        self.assertEqual(report.status, 'healthy', report.findings)
+        self.assertIn('unreleased', self.lockfile_update(library, 'Cargo.lock', 'Cargo.toml').body)
+
+    def test_an_executable_still_owes_a_release_for_its_lockfile(self):
+        self.assertIn('unreleased', self.lockfile_update({}, 'Cargo.lock').body)
+
     def test_a_recent_commit_that_cannot_be_planned_is_unhealthy(self):
         report = self.commits(('Update source', timedelta(hours=1)))
         self.assertIn('Conventional Commit required', report.body)

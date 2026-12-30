@@ -12,6 +12,8 @@ certification; detected failures remain visible until verified recovery.
 A healthy result requires an active release workflow, a scheduled run within
 36 hours, no failed/latest stalled main run, no releasable main changes older
 than two hours, and the intended manifest version in every declared registry.
+Commits that change only a lockfile are not overdue in a repository that declares just a
+crate and no CLI archives, as release preparation skips them for libraries.
 Crates must identify the release tag's source revision. npm tarballs and all
 Python platform wheels must match the preserved recovery archive. Every CLI
 archive is downloaded and checked against its GitHub SHA-256 digest.

@@ -2,23 +2,15 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-import json
 from pathlib import Path
 import runpy
-import tempfile
 import tomllib
 
 from release_sources import NotPublished, Sources
 
-ReleasePlan = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'release_plan.py'))['ReleasePlan']
-
-
-def releasable(version, messages):
-    """Whether the shared planner releases these commit messages after `version`."""
-    with tempfile.TemporaryDirectory() as directory:
-        path = Path(directory, 'messages.json')
-        path.write_text(json.dumps(messages), encoding='utf-8')
-        return ReleasePlan.read('--current', version, '--latest', version, '--messages', str(path)).release
+ACTIONS = Path(__file__).resolve().parents[1]
+ReleasePlan = runpy.run_path(str(ACTIONS / 'release_plan.py'))['ReleasePlan']
+only_lockfiles = runpy.run_path(str(ACTIONS / 'lockfile_changes.py'))['only_lockfiles']
 
 
 @dataclass
@@ -69,6 +61,27 @@ class Inspector(Sources):
         if self.age(last) > 36:
             raise ValueError('No scheduled release-workflow heartbeat within 36 hours')
 
+    @property
+    def ships_lockfile(self):
+        """Whether users install something that was built from the lockfile."""
+        return bool(self.config['cli_assets']) or set(self.config['registries']) != {'crates'}
+
+    def release_overdue(self, version, items):
+        """Whether these commits need a release; a library gets none for its lockfile alone."""
+        if not ReleasePlan.releasable(version, [item['commit']['message'] for item in items]):
+            return False
+        if self.ships_lockfile:
+            return True
+        for item in items:
+            if (ReleasePlan.releasable(version, [item['commit']['message']])
+                    and not only_lockfiles(self.changed_paths(item['sha']))):
+                return True
+        return False
+
+    def changed_paths(self, commit):
+        # The first page has up to 300 files; one file that is no lockfile already decides.
+        return [file['filename'] for file in self.api.github(f'{self.root}/commits/{commit}')['files']]
+
     def check_unreleased(self, version):
         # bounded: at most 5,000 unreleased commits, one 100-commit API page at a time.
         for page in range(1, 51):
@@ -77,11 +90,11 @@ class Inspector(Sources):
             if comparison is None:
                 return  # A missing release tag is reported by the publication check.
             commits = [item['commit'] for item in comparison['commits']]
-            overdue = [commit['message'] for commit in commits
-                       if self.age(commit['committer']['date']) > 2]
+            overdue = [item for item in comparison['commits']
+                       if self.age(item['commit']['committer']['date']) > 2]
             # Recent commits may still wait for their release, but must be valid too.
-            releasable(version, [commit['message'] for commit in commits])
-            if releasable(version, overdue):
+            ReleasePlan.releasable(version, [commit['message'] for commit in commits])
+            if self.release_overdue(version, overdue):
                 raise ValueError('Releasable changes on main remain unreleased for over two hours')
             if len(commits) < 100:
                 return

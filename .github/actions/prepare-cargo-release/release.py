@@ -1,6 +1,7 @@
 """Prepare one signed release revision for all downstream validation jobs."""
 
 import base64
+import dataclasses
 import json
 import os
 import pathlib
@@ -12,6 +13,8 @@ import sys
 ACTIONS = pathlib.Path(__file__).resolve().parents[1]
 ReleaseManifest = runpy.run_path(str(ACTIONS / 'release_manifest.py'))['ReleaseManifest']
 ReleasePlan = runpy.run_path(str(ACTIONS / 'release_plan.py'))['ReleasePlan']
+LOCKFILE_CHANGES = runpy.run_path(str(ACTIONS / 'lockfile_changes.py'))
+CommitRange, SourceTree = LOCKFILE_CHANGES['CommitRange'], LOCKFILE_CHANGES['SourceTree']
 
 
 def run(*args):
@@ -90,6 +93,17 @@ def plan_release(manifest, current, *arguments):
                             *arguments)
 
 
+def only_updates_lockfile(plan, tagged, current):
+    """Whether the planned new version of a library would differ only in its lockfile."""
+    if not plan.release or not tagged.tag or tagged.version != current or plan.version == current:
+        # A first release, or a version that is already prepared: always finish it.
+        return False
+    if SourceTree(plan.revision).ships_lockfile():
+        return False
+    messages = CommitRange(tagged.revision, plan.revision).messages_beyond_lockfiles()
+    return not ReleasePlan.releasable(current, messages)
+
+
 def prepare():
     manifest_kind = os.environ.get('RELEASE_MANIFEST_KIND', 'cargo')
     manifest = ReleaseManifest(manifest_kind)
@@ -121,6 +135,10 @@ def prepare():
                         '--release-bump', os.environ.get('RELEASE_BUMP', 'patch'),
                         '--breaking-change-bump',
                         os.environ.get('RELEASE_BREAKING_CHANGE_BUMP', 'major'))
+    if only_updates_lockfile(plan, tagged, current):
+        print(f'No release: since {tagged.tag} only lockfiles changed, which users of a library never receive')
+        plan = dataclasses.replace(plan, release=False, version=current, bump_level='none',
+                                   approval_required=False)
     complete_plan(plan, current, manifest_kind=manifest_kind)
 
 
