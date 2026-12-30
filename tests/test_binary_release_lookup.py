@@ -103,3 +103,40 @@ class BinaryArchiveTargetSetTests(unittest.TestCase):
         for wrong in (targets[1:], (*targets[1:], 'x86_64-apple-darwin')):
             with self.subTest(targets=wrong), self.assertRaises(ValueError):
                 self.upload(wrong)
+
+    def resume(self, original_revision='a' * 40, digest=None):
+        """Upload rebuilt archives while the draft already holds one original archive."""
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as earlier:
+            info = self.archives(directory, self.matrix_targets())
+            name = f'cargo-example-{info["target"]}.zip'
+            original = Path(earlier) / name
+            with zipfile.ZipFile(original, 'w') as archive:
+                archive.writestr('cargo-example', b'original')
+                archive.writestr('release.json', json.dumps({**info, 'revision': original_revision,
+                                                             'sha256': hashlib.sha256(b'original').hexdigest()}))
+            contents = original.read_bytes()
+            asset = {'id': 7, 'name': name, 'digest': digest or 'sha256:' + hashlib.sha256(contents).hexdigest()}
+            cwd = os.getcwd()
+            os.chdir(directory)
+            try:
+                with patch.dict(os.environ, GITHUB_REPOSITORY='owner/example'), \
+                        patch.object(binary, 'release', return_value={'draft': True, 'assets': [asset]}), \
+                        patch.object(binary, 'gh', return_value=contents) as download, \
+                        patch.object(binary.subprocess, 'run') as run:
+                    binary.upload(info)
+                self.assertIn('repos/owner/example/releases/assets/7', download.call_args.args)
+                self.assertEqual((Path('binary-artifacts') / name).read_bytes(), contents)
+                return [Path(call.args[0][-1]).name for call in run.call_args_list], name
+            finally:
+                os.chdir(cwd)
+
+    def test_a_resumed_release_keeps_its_original_archive(self):
+        # The build job's read-only token cannot see a draft, so it builds again with another digest.
+        uploaded, original = self.resume()
+        self.assertNotIn(original, uploaded)
+        self.assertEqual(len(uploaded), len(self.matrix_targets()) - 1)
+
+    def test_a_resumed_release_refuses_an_archive_of_another_revision_or_digest(self):
+        for wrong in ({'original_revision': 'b' * 40}, {'digest': 'sha256:other'}):
+            with self.subTest(wrong), self.assertRaises(ValueError):
+                self.resume(**wrong)

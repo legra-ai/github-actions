@@ -92,6 +92,14 @@ def validate(path, info, smoke=True):
                 subprocess.run([str(installed.resolve()), info['crate'].removeprefix('cargo-'), '--help'], check=True)
 
 
+def fetch_preserved(asset, path):
+    """Put the archive that the release already holds at `path`."""
+    path.write_bytes(gh('api', '-H', 'Accept: application/octet-stream',
+                        f'repos/{os.environ["GITHUB_REPOSITORY"]}/releases/assets/{asset["id"]}'))
+    if asset.get('digest') != 'sha256:' + digest(path):
+        raise ValueError('Preserved release asset digest mismatch')
+
+
 def build(info):
     if subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip() != info['revision']:
         raise ValueError('Build checkout differs from tested revision')
@@ -103,11 +111,7 @@ def build(info):
     if len(matches) > 1:
         raise ValueError('Duplicate binary release asset')
     if matches:
-        asset = matches[0]
-        path.write_bytes(gh('api', '-H', 'Accept: application/octet-stream',
-                            f'repos/{os.environ["GITHUB_REPOSITORY"]}/releases/assets/{asset["id"]}'))
-        if asset.get('digest') != 'sha256:' + digest(path):
-            raise ValueError('Preserved release asset digest mismatch')
+        fetch_preserved(matches[0], path)
     else:
         subprocess.run(['cargo', 'build', '--locked', '--release', '--target', info['target'], '--bin', info['crate']], check=True)
         binary = info['crate'] + ('.exe' if 'windows' in info['target'] else '')
@@ -135,8 +139,12 @@ def upload(info):
         validate(path, {key: artifact_info[key] for key in info}, smoke=False)
         matches = [asset for asset in existing['assets'] if asset['name'] == path.name]
         if matches:
-            if len(matches) != 1 or matches[0].get('digest') != 'sha256:' + digest(path):
-                raise ValueError('Refusing to replace an existing release binary')
+            # A resumed release keeps its original archive. The build job rebuilt it, because its
+            # read-only token cannot see a draft, and a rebuilt archive never has the same digest.
+            if len(matches) != 1:
+                raise ValueError('Duplicate binary release asset')
+            fetch_preserved(matches[0], path)
+            validate(path, {key: artifact_info[key] for key in info}, smoke=False)
         else:
             subprocess.run(['gh', 'release', 'upload', 'v' + info['version'], str(path)], check=True)
 
