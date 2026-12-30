@@ -3,7 +3,8 @@ name: Cargo auto version bump & publish
 # Reusable workflow: when a build(deps) commit lands on main, bump
 # the manifest's patch version with cargo-version-info, push a *verified* commit via
 # GraphQL (so the signed-commits branch ruleset accepts it), create
-# a GitHub Release, and publish to crates.io.
+# a GitHub Release, and publish to crates.io. A library is not released when
+# the commit changes only its lockfile, which its users never receive.
 #
 # Caller workflow:
 #
@@ -58,7 +59,7 @@ jobs:
     name: Check if Dependency Update
     runs-on: ubuntu-latest
     outputs:
-      is_dependency_update: ${{ steps.check.outputs.is_dependency_update }}
+      is_dependency_update: ${{ steps.check.outputs.is_dependency_update == 'true' && steps.lockfile.outputs.only-lockfiles == 'false' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -103,6 +104,17 @@ jobs:
           else
             echo "ℹ️  Not a dependency update, skipping (mode=$MATCH_MODE)"
           fi
+
+      - uses: actions/checkout@v7
+        with:
+          repository: legra-ai/github-actions
+          ref: ${{ job.workflow_sha }}
+          path: .release-policy
+          persist-credentials: false
+
+      - name: Check if a library changed only its lockfile
+        id: lockfile
+        run: python3 .release-policy/.github/actions/lockfile_changes.py HEAD^ HEAD >> "$GITHUB_OUTPUT"
 
   bump-version:
     name: Bump Version & Publish
