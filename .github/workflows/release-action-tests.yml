@@ -19,7 +19,7 @@ jobs:
       # The workspace publication fixture pins 1.99.1: multi-package `cargo package` resolves
       # unpublished sibling crates locally only from Cargo 1.90.
       - run: rustup toolchain install 1.99.1 --profile minimal
-      - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with:
           tool: cargo-version-info@1.0.69
       - run: uv run --no-project --python 3.13.18 python -m unittest discover -s tests
